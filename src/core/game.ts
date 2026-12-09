@@ -9,7 +9,7 @@ const ROUNDS = 5, BOSS_ROUNDS = 8;
 const RECAP: Record<string, SpellId[]> = {
   recap1: ['hjkl', 'words', 'edges', 'counts', 'find', 'search'],
   recap2: ['x', 'insert', 'lines', 'delete', 'motions', 'change'],
-  recap3: ['inside', 'around', 'replace', 'yank', 'dot'],
+  recap3: ['inside', 'around', 'visual', 'replace', 'yank', 'dot'],
 };
 const PHASES = Object.values(RECAP);
 // fights against roaming monsters: how many rounds (each a random learned spell) and how much of the usual clock
@@ -254,6 +254,28 @@ const GEN: Record<string, (R: Rand, d: number) => Generated> = {
         steps.push({ r, c: tpl.length, keys: `da${obj}` });
       }
     }
+    return { start, goal, steps: steps.reverse() };
+  },
+  // per line, lit up and struck: two junk lines above it (Vjd), two junk words in it (v2eld) or one word to shout (viw~)
+  visual(R, d) {
+    const base = lines(R, d + 1), start: string[] = [], goal: string[] = [], steps: Step[] = [];
+    base.forEach((line, i) => {
+      const t = i === base.length - 1 && !steps.length ? 0.5 : R(), w = pick(R, wordStarts(line));
+      if (t < 0.3) { steps.push({ r: start.length, c: null, keys: 'Vjd' }); start.push(...sample(R, JUNK, 2)); }
+      if (t >= 0.3 && t < 0.65) {
+        steps.push({ r: start.length, c: w, keys: 'v2eld' });
+        start.push(line.slice(0, w) + sample(R, FILLER, 2).join(' ') + ' ' + line.slice(w));
+        goal.push(line);
+        return;
+      }
+      start.push(line);
+      // only an all-lowercase word: viw lights exactly it, and ~ really changes it
+      const lower = [...line.matchAll(/(?<=^| )[a-z]+(?= |$)/g)];
+      if (t < 0.65 || !lower.length) return void goal.push(line);
+      const m = pick(R, lower);
+      steps.push({ r: start.length - 1, c: m.index, keys: 'viw~' });
+      goal.push(line.slice(0, m.index) + m[0].toUpperCase() + line.slice(m.index + m[0].length));
+    });
     return { start, goal, steps: steps.reverse() };
   },
   inside(R, d) {

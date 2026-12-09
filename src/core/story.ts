@@ -179,9 +179,10 @@ const MAPS: string[][] = [
     '#         {~~~~~~}      {^^^^^^}        [~~~~~]          $ #',
     '###B########################################################',
     '#        $          M                       M              #',
-    '#             (~~~~)              {^^^^}                 > #',
+    '#             (~~~~)              {^^^^}          c        #',
     '#                           $                     $        #',
-    '############################################################',
+    '#########################################################C##',
+    '#                                                        > #',
     '############################################################',
     '::::::::::::::::::::::::::::::::::::::♥#####################',
     '############################################################',
@@ -439,7 +440,7 @@ const CHAPTERS: Chapter[] = [
       ['hero', '', ['Rubble and water fill every hall. I can\'t walk across... but the pillars come in pairs. If I leap from one to its partner, I\'m through.', 'Escombros y agua llenan cada sala. No puedo cruzar caminando... pero los pilares van en pareja. Si salto de uno a su pareja, paso.']],
     ],
     map: MAPS[4],
-    levels: ['inside', 'around'],
+    levels: ['inside', 'around', 'visual'],
     sages: [
       { spr: 'witch', name: ['Witch Inna', 'Bruja Inna'], say: [
         ['Words, quotes, parentheses... everything is an object, little cursor. Strike from the inside.', 'Palabras, comillas, paréntesis... todo es un objeto, pequeño cursor. Ataca desde dentro.'],
@@ -448,6 +449,11 @@ const CHAPTERS: Chapter[] = [
       { spr: 'ayla', name: ['Archivist Ayla', 'Archivista Ayla'], say: [
         ['Inside is only half of it. Around means the thing AND its wrapping: the word and its space, the brackets and all.', 'Dentro es solo la mitad. Alrededor es la cosa Y su envoltorio: la palabra y su espacio, los corchetes y todo.'],
         ['And here is a secret of the ruins: on any bracket, % takes you straight to its partner.', 'Y un secreto de las ruinas: sobre cualquier corchete, % te lleva directo a su pareja.'],
+      ] },
+      { spr: 'changeling', name: ['Lumen the Lamplighter', 'Lumen la Farolera'], say: [
+        ['Why strike one word at a time? Press v and light up everything you mean to hit, then strike it all at once.', '¿Por qué golpear palabra por palabra? Pulsa v e ilumina todo lo que quieras golpear, y golpéalo todo de una vez.'],
+        ['Move and the light follows you: w, e, $, even f. V lights whole lines. d puts out what is lit, c rewrites it, ~ makes it shout.', 'Muévete y la luz te sigue: w, e, $, hasta f. V ilumina líneas enteras. d borra lo iluminado, c lo reescribe, ~ lo hace gritar.'],
+        ['The Gloom Moth below eats light and scatters junk in the dark. Light it up!', 'La Polilla Sombría de abajo come luz y esparce basura en la oscuridad. ¡Ilumínala!'],
       ] },
     ],
     npcs: [
@@ -703,6 +709,7 @@ const MONSTERS: Record<SpellId, Monster> = {
   change: { spr: 'crabBoss', name: ['Mimic Crab', 'Cangrejo Mímico'], taunt: ['Click clack! I swapped your words for cats and dogs!', '¡Clic clac! ¡Cambié tus palabras por gatos y perros!'] },
   around: { spr: 'mummy', name: ['Husk Mummy', 'Momia Envuelta'], taunt: ['Mmmmph! Wrapped in (layers) and [layers] and (more layers)... you\'ll never unwrap me!', '¡Mmmmf! Envuelto en (capas) y [capas] y (más capas)... ¡nunca me desenvolverás!'] },
   inside: { spr: 'ghostBoss', name: ['Bracket Ghost', 'Fantasma Corchete'], taunt: ['Boooo... I live inside the quotes and parentheses...', 'Buuuu... vivo dentro de las comillas y los paréntesis...'] },
+  visual: { spr: 'mothBoss', name: ['Gloom Moth', 'Polilla Sombría'], taunt: ['Fffft! I ate every light in the ruins. Junk words, junk lines, and you can only see one letter at a time!', '¡Ffffit! Me comí todas las luces de las ruinas. Palabras basura, líneas basura, ¡y tú solo ves una letra a la vez!'] },
   replace: { spr: 'wolfBoss', name: ['Caps Wolf', 'Lobo Mayúsculo'], taunt: ['AWOOO! i Mess Up yOuR cApItAlS!', '¡AUUU! ¡mE cOmO tUs MaYúScUlAs!'] },
   yank: { spr: 'catBoss', name: ['Copy Cat', 'Gato Copión'], taunt: ['Meow. Hip... hooray? You\'re missing a hip.', 'Miau. ¿Hip... hurra? Te falta un hip.'] },
   dot: { spr: 'owlBoss', name: ['Echo Owl', 'Búho Eco'], taunt: ['Foo! foo! foo! foo! Can you change them all?', '¡Foo! ¡foo! ¡foo! ¡foo! ¿Puedes cambiarlos todos?'] },
