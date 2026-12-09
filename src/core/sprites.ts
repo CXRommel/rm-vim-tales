@@ -267,6 +267,7 @@ const BOSS: Record<string, [string, string, [number, number, string][]]> = {
   smearBoss: ['ghost', '7:b d:3 0:0', [[14, 3, 'b'], [15, 3, 'b'], [14, 9, 'b'], [15, 9, 'b'], [2, 6, '.7']]],
   cloneBoss: ['clicker', '6:5 7:6 e:c c:8', [[1, 6, '....'], [12, 6, '7..7']]],
   gnatBoss: ['mosquito', 'c:9 7:a 8:b', [[0, 5, '9..9'], [11, 7, 'bb']]],
+  mothBoss: ['mosquito', 'c:5 7:d 8:9', [[6, 2, 'a'], [6, 13, 'a'], [1, 5, '9..9']]],
   owlBoss: ['owl', '4:d f:7 7:a', [[0, 3, '0000000000'], [1, 6, '0000'], [1, 12, 'a'], [2, 12, 'a']]],
 };
 

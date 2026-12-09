@@ -462,7 +462,7 @@ export function startGame() {
     const n = Math.max(l.length, v && r === v.r ? v.c + 1 : 0, 1), diff = unmatched(l, other);
     for (let c = 0; c < n; c++) {
       const ch = l[c] ?? ' ';
-      const k = [diff.has(c) && mark, v && r === v.r && c === v.c && (v.mode === 'insert' ? 'cur ins' : 'cur')].filter(Boolean).join(' ');
+      const k = [diff.has(c) && mark, v?.selected(r, c) && 'sel', v && r === v.r && c === v.c && (v.mode === 'insert' ? 'cur ins' : 'cur')].filter(Boolean).join(' ');
       h += k ? `<span class="${k}">${esc(ch)}</span>` : esc(ch);
     }
     return `<div class="ln ${cls}"><i>${r + 1}</i>${h}</div>`;
@@ -476,7 +476,7 @@ export function startGame() {
     $('round').textContent = (B.practice ? T().practiceTag + ' · ' : B.foe ? T().fights[B.foe.kind][0] + ' · ' : '') + `${T().round} ${Math.min(B.round + 1, B.total)}/${B.total}`;
     $('meHP').style.width = (B.hp / D_().hp) * 100 + '%';
     $('meHPtxt').textContent = `${S.lang === 'es' ? 'PV' : 'HP'} ${B.hp}/${D_().hp}`;
-    $('bMode').textContent = v.mode === 'insert' ? T().insert : 'NORMAL';
+    $('bMode').textContent = v.mode === 'insert' ? T().insert : v.mode === 'vline' ? 'VISUAL LINE' : v.mode.toUpperCase();
     $('bMode').className = 'mode ' + v.mode;
     $('bPending').textContent = v.pending;
     $('bCount').textContent = (B.practice ? T().keysMax : T().keysPar)(run.keys, B.limit) + (run.keys > B.limit ? (B.practice ? T().overLimit : T().overPar) : '');

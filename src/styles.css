@@ -1,4 +1,4 @@
-  :root { --bg:#0c0f14; --panel:#141a22; --line:#232c38; --fg:#e8eef4; --dim:#7d8b99; --acc:#7ee2a8; --gem:#ffd15c; --bad:#ff6b6b; --ins:#7cc4ff;
+  :root { --bg:#0c0f14; --panel:#141a22; --line:#232c38; --fg:#e8eef4; --dim:#7d8b99; --acc:#7ee2a8; --gem:#ffd15c; --bad:#ff6b6b; --ins:#7cc4ff; --vis:#c9a7ff;
           --win1:#2b3fa8; --win2:#121a55; --t:32px; --pixel:'Press Start 2P', ui-monospace, monospace; --mono:ui-monospace, SFMono-Regular, Menlo, monospace; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 var(--mono); min-height:100vh; }
@@ -54,7 +54,7 @@
   @keyframes wave { 50% { background-position:3px 1px; } }
   @keyframes spin { to { rotate:1turn; } }
   .status { display:flex; gap:18px; padding:6px 12px; margin-top:8px; background:var(--panel); border-radius:6px; color:var(--dim); min-height:34px; flex-wrap:wrap; }
-  .mode { color:var(--acc); font-weight:bold; } .mode.insert { color:var(--ins); }
+  .mode { color:var(--acc); font-weight:bold; } .mode.insert { color:var(--ins); } .mode.visual, .mode.vline { color:var(--vis); }
   .pending { color:var(--gem); }
   #note { color:var(--fg); }
   kbd { background:var(--line); border:1px solid #344152; border-bottom-width:3px; border-radius:5px; padding:0 5px; color:var(--acc); font:inherit; }
@@ -95,7 +95,7 @@
   .ln i { display:inline-block; width:3.2em; padding-right:1em; text-align:right; color:var(--dim); font-style:normal; border-left:3px solid transparent; }
   .ln.bad i { border-left-color:var(--bad); } .ln.ok { color:var(--acc); }
   .miss { color:var(--bg); background:var(--gem); font-weight:bold; } .extra { color:var(--bad); text-decoration:line-through; }
-  .cur { background:var(--acc); color:var(--bg); } .cur.ins { background:none; color:inherit; box-shadow:inset 2px 0 var(--ins); }
+  .sel { background:var(--vis); color:var(--bg); } .cur { background:var(--acc); color:var(--bg); } .cur.ins { background:none; color:inherit; box-shadow:inset 2px 0 var(--ins); }
   .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   #bHint { color:var(--gem); }
   body { padding-bottom:30px; }

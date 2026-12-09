@@ -1,7 +1,7 @@
 // vim-tales engine: a small vim subset + the levels. Shared by the UI and the tests.
 export type SpellId = 'hjkl' | 'words' | 'edges' | 'counts' | 'find' | 'search' | 'x' | 'insert' | 'lines' | 'delete' | 'motions'
-  | 'change' | 'inside' | 'around' | 'replace' | 'yank' | 'dot' | 'recap1' | 'recap2' | 'recap3' | 'boss';
-export type Mode = 'normal' | 'insert';
+  | 'change' | 'inside' | 'around' | 'visual' | 'replace' | 'yank' | 'dot' | 'recap1' | 'recap2' | 'recap3' | 'boss';
+export type Mode = 'normal' | 'insert' | 'visual' | 'vline';
 export interface Pos { r: number; c: number }
 // where a motion lands; operators use inclusive/linewise/start to pick the range
 export interface Target extends Pos { inclusive?: boolean; linewise?: boolean; want?: number; start?: Pos }
@@ -17,6 +17,7 @@ const tokens = (s: string): string[] => s.match(/<\w+>|./g) || [];
 // Enter inside a pending /search becomes this one char, so the pattern and its end live in `pending` (and dot-repeat)
 const CR = '\u23ce';
 const SEARCHING = /^\d*(?:[dcy]\d*)?[/?]/;
+const flip = (s: string) => [...s].map(ch => (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase())).join('');
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 class Vim {
@@ -31,6 +32,9 @@ class Vim {
   lastChange: string[] = [];
   rec: string[] | null = null;
   hasCount = false;
+  // visual mode: the fixed end of the selection, and every key since v / V (a visual change dot-repeats them all)
+  anchor: Pos = { r: 0, c: 0 };
+  vkeys = '';
   readonly: boolean;
   cls: WordClass;
 
@@ -50,12 +54,13 @@ class Vim {
   key(k: string): void {
     this.msg = '';
     if (this.mode === 'insert') return this.insertKey(k);
-    if (k === '<Esc>') { this.pending = ''; return; }
+    if (k === '<Esc>') { if (!this.pending) this.mode = 'normal'; this.pending = ''; return; }
     if (SEARCHING.test(this.pending)) { // typing a /pattern: Enter runs it, Backspace erases (past the / cancels)
       if (k === '<BS>') { this.pending = this.pending.slice(0, -1); if (!SEARCHING.test(this.pending)) this.pending = ''; return; }
       if (k === '<CR>') k = CR;
     }
     if (k.length > 1) return;
+    if (this.mode !== 'normal') this.vkeys += k;
     const p = (this.pending += k);
     const res = this.exec(p);
     if (res === 'wait') return;
@@ -64,6 +69,7 @@ class Vim {
   }
 
   exec(p: string): Res {
+    if (this.mode !== 'normal') return this.visual(p);
     const [, n1, op, n2, rest] = p.match(/^([1-9]\d*)?(?:([dcy])([1-9]\d*)?)?(.*)$/)!;
     if (rest === '') return 'wait';
     const n = (+n1 || 1) * (+n2 || 1);
@@ -75,6 +81,45 @@ class Vim {
     if (op) return t === 'bad' ? 'bad' : this.change(p, () => this.opRange(op, t), op === 'y');
     if (t !== 'bad') { this.r = t.r; this.c = t.c; this.clamp(); this.want = t.want ?? this.c; return 'ok'; }
     return this.command(p, rest, n);
+  }
+
+  // is (r, c) inside the visual selection?
+  selected(r: number, c: number) {
+    if (this.mode !== 'visual' && this.mode !== 'vline') return false;
+    const a = this.anchor, b = { r: this.r, c: this.c };
+    const [s, e] = a.r < b.r || (a.r === b.r && a.c <= b.c) ? [a, b] : [b, a];
+    if (r < s.r || r > e.r) return false;
+    return this.mode === 'vline' || ((r > s.r || c >= s.c) && (r < e.r || c <= e.c));
+  }
+
+  // one command in visual mode: a motion or text object moves the free end, an operator acts on the selection
+  // ponytail: no Ctrl-v blocks, and no p / r / J / > over a selection yet
+  visual(p: string): Res {
+    const [, n1, k] = p.match(/^([1-9]\d*)?(.*)$/)!;
+    if (k === '') return 'wait';
+    const n = +n1 || 1;
+    this.hasCount = !!n1;
+    if (k === 'v' || k === 'V') { const m = k === 'v' ? 'visual' : 'vline'; this.mode = this.mode === m ? 'normal' : m; return 'ok'; }
+    if (k === 'o') { const a = this.anchor; this.anchor = { r: this.r, c: this.c }; this.r = a.r; this.c = a.c; this.want = this.c; return 'ok'; }
+    const op = ({ d: 'd', x: 'd', y: 'y', c: 'c', s: 'c' } as Record<string, string>)[k];
+    if (op || k === '~') {
+      const a = this.anchor, line = this.mode === 'vline', keys = this.vkeys;
+      this.mode = 'normal';
+      if (line) { const t = { r: this.r, c: 0, linewise: true }; this.r = a.r; return this.change(keys, () => this.opRange(op || '~', t), op === 'y'); }
+      const [s, e] = a.r < this.r || (a.r === this.r && a.c <= this.c) ? [a, { r: this.r, c: this.c }] : [{ r: this.r, c: this.c }, a];
+      return this.change(keys, () => this.opRange(op || '~', { start: s, ...e, inclusive: true }), op === 'y');
+    }
+    if ('ia'.includes(k[0])) {
+      if (k.length === 1) return 'wait';
+      const t = this.textObj(k);
+      if (!t) return 'bad';
+      this.anchor = t.start!; this.r = t.r; this.c = Math.max(t.start!.c, t.c - 1); this.want = this.c;
+      return 'ok';
+    }
+    const t = this.target(k, n);
+    if (t === 'wait' || t === 'bad') return t;
+    if (t !== 'fail') { this.r = t.r; this.c = t.c; this.clamp(); this.want = t.want ?? this.c; }
+    return 'ok';
   }
 
   // wraps every buffer-changing command: undo snapshot + dot-repeat recording
@@ -281,6 +326,7 @@ class Vim {
 
   opLines(op: string, n: number) {
     const a = this.r, b = Math.min(a + n - 1, this.lines.length - 1);
+    if (op === '~') { for (let r = a; r <= b; r++) this.lines[r] = flip(this.lines[r]); this.c = this.firstNB(a); return; }
     this.reg = { text: this.lines.slice(a, b + 1).join('\n'), linewise: true };
     if (op === 'y') return;
     if (op === 'c') { this.lines.splice(a, b - a + 1, ''); this.c = 0; this.mode = 'insert'; return; }
@@ -301,12 +347,13 @@ class Vim {
     else if (e.r < s.r || (e.r === s.r && e.c < s.c)) [s, e] = [e, s];
     const L = this.lines;
     const ec = Math.min(t.inclusive ? e.c + 1 : e.c, L[e.r].length);
-    this.reg = {
+    if (op !== '~') this.reg = {
       text: s.r === e.r ? L[s.r].slice(s.c, ec) : [L[s.r].slice(s.c), ...L.slice(s.r + 1, e.r), L[e.r].slice(0, ec)].join('\n'),
       linewise: false,
     };
     this.r = s.r; this.c = s.c;
     if (op === 'y') return;
+    if (op === '~') { for (let r = s.r; r <= e.r; r++) { const l = L[r], a = r === s.r ? s.c : 0, b = r === e.r ? ec : l.length; L[r] = l.slice(0, a) + flip(l.slice(a, b)) + l.slice(b); } return; }
     L.splice(s.r, e.r - s.r + 1, L[s.r].slice(0, s.c) + L[e.r].slice(ec));
     if (op === 'c') this.mode = 'insert';
   }
@@ -350,9 +397,9 @@ class Vim {
       });
       case '~': return this.change(p, () => {
         const l = L[this.r], end = Math.min(this.c + n, l.length);
-        const sw = [...l.slice(this.c, end)].map(ch => (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase())).join('');
-        L[this.r] = l.slice(0, this.c) + sw + l.slice(end); this.c = end;
+        L[this.r] = l.slice(0, this.c) + flip(l.slice(this.c, end)) + l.slice(end); this.c = end;
       });
+      case 'v': case 'V': this.mode = k === 'v' ? 'visual' : 'vline'; this.anchor = { r: this.r, c: this.c }; this.vkeys = k; return 'ok';
       case 'u': {
         const s = this.undo.pop();
         if (!s) this.msg = 'already at oldest change';
@@ -414,18 +461,20 @@ const HEAD: Record<string, SpellId> = { h: 'hjkl', j: 'hjkl', k: 'hjkl', l: 'hjk
   G: 'counts', g: 'counts', f: 'find', F: 'find', t: 'find', T: 'find', ';': 'find', ',': 'find', x: 'x', X: 'x', i: 'hjkl', a: 'hjkl',
   I: 'lines', A: 'lines', o: 'lines', O: 'lines', J: 'lines', D: 'motions', C: 'change', s: 'change', S: 'change',
   r: 'replace', '~': 'replace', p: 'yank', P: 'yank', u: 'hjkl', '.': 'dot', '%': 'around',
-  '/': 'search', '?': 'search', n: 'search', N: 'search', '*': 'search', '#': 'search' };
+  v: 'visual', V: 'visual', '/': 'search', '?': 'search', n: 'search', N: 'search', '*': 'search', '#': 'search' };
 const OPS: Record<string, SpellId> = { d: 'delete', c: 'change', y: 'yank' };
-function needs(cmd: string): SpellId[] {
+// in visual mode ~ belongs to the visual spell, and i / a start text objects
+const VHEAD: Record<string, SpellId> = { ...HEAD, '~': 'visual', i: 'inside', a: 'around' };
+function needs(cmd: string, vis = false): SpellId[] {
   const [, n1, op, n2, h] = cmd.match(/^([1-9]\d*)?([dcy])?([1-9]\d*)?(.?)/)!;
   const out: (SpellId | undefined)[] = [];
   if (n1 || n2) out.push('counts');
   if (op) out.push(OPS[op]);
-  if (h && h !== op) out.push(op && h === 'i' ? 'inside' : op && h === 'a' ? 'around' : HEAD[h]);
+  if (h && h !== op) out.push(op && h === 'i' ? 'inside' : op && h === 'a' ? 'around' : (vis ? VHEAD : HEAD)[h]);
   return out.filter((s): s is SpellId => !!s);
 }
 // returns the first unlearned spell this key would use, or null
-const locked = (v: Vim, k: string, learned: ReadonlySet<string>): SpellId | null => (v.mode === 'insert' || k.length > 1 ? null : needs(v.pending + k).find(s => !learned.has(s)) || null);
+const locked = (v: Vim, k: string, learned: ReadonlySet<string>): SpellId | null => (v.mode === 'insert' || k.length > 1 ? null : needs(v.pending + k, v.mode !== 'normal').find(s => !learned.has(s)) || null);
 
 const stars = (lv: { par: number }, keys: number) => (keys <= lv.par ? 3 : keys <= lv.par * 1.5 ? 2 : 1);
 
@@ -544,6 +593,14 @@ const LEVELS: Lesson[] = [
     par: 12, solution: 'f(%lda(wdaw',
   },
   {
+    id: 'visual', world: O, title: 'Highlighter',
+    learn: 'v starts VISUAL mode: move, and the text from where you started to the cursor lights up. Then an operator acts on all of it: d deletes, c changes, ~ flips the case. V lights up whole lines. A text object like iw or i( lights up just that, and o jumps to the other end. Esc puts the light out.',
+    keys: [['v', 'visual'], ['V', 'visual line'], ['viw', 'light a word'], ['o', 'other end'], ['d c', 'act on it'], ['~', 'flip case']],
+    start: 'the old old map\nkeep\ncut this line\nand this one\nshout the warcry',
+    goal: 'the old map\nkeep\nshout THE WARCRY',
+    par: 14, solution: 'wveldjjVjdwv$~',
+  },
+  {
     id: 'replace', world: O, title: 'Shape shifter',
     learn: 'r{char} replaces one character without entering insert mode. ~ toggles the case and moves right.',
     keys: [['r{c}', 'replace char'], ['~', 'toggle case']],
@@ -586,7 +643,7 @@ const LEVELS: Lesson[] = [
   },
   {
     id: 'recap3', world: B, title: 'Recap: Clicker Clones',
-    learn: 'Everything from Chapters V and VI: text objects, replace, yank and put, and the dot.',
+    learn: 'Everything from Chapters V and VI: text objects, visual, replace, yank and put, and the dot.',
     keys: [['ci"', 'change in quotes'], ['cw', 'change word'], ['.', 'repeat change'], ['ywP', 'copy a word']],
     start: 'heal("x")\nfoo bar foo\nhip hooray',
     goal: 'heal("potion")\nbaz bar baz\nhip hip hooray',

@@ -40,6 +40,18 @@ assert.deepEqual(at('abc abd', '/abx<BS>d<CR>'), [0, 4], 'Backspace edits the pa
 assert.equal(t('keep cut here', 'd/here<CR>'), 'here', 'd/ deletes up to the match');
 assert.equal(t('a1 b a2 b a3', 'fbd/a<CR>w.'), 'a1 a2 a3', 'dot repeats a d/ search');
 assert.deepEqual(needs('3/'), ['counts', 'search']);
+assert.equal(t('one two three', 'wved'), 'one  three', 'v + motion + d deletes the lit text, both ends included');
+assert.equal(t('one two three', 'wvbd'), 'wo three', 'the selection grows backwards too');
+assert.equal(t('a\nb\nc\nd', 'jVjd'), 'a\nd', 'V + j + d deletes whole lines');
+assert.equal(t('say hi there', 'wviwcyo<Esc>'), 'say yo there', 'viw lights the word, c changes it');
+assert.equal(t('f(a, b)', 'fava(d'), 'f', 'va( lights the brackets too');
+assert.equal(t('shout it', 'v$~'), 'SHOUT IT', '~ flips the lit text');
+assert.equal(t('ab cd', 'yiwwv~P'), 'ab abCd', '~ leaves the register alone');
+assert.equal(t('abcdef', 'lvllohd'), 'ef', 'o swaps the ends');
+assert.equal(t('abc', 'vl<Esc>x'), 'ac', 'Esc leaves visual without touching the text');
+assert.equal(t('a1 b1 a2 b2', 'veld.'), 'a2 b2', 'dot repeats a visual change');
+assert.equal(t('one\ntwo', 'vjy0p'), 'oone\ntne\ntwo', 'y across lines yanks charwise');
+{ const v = new Vim('abc\ndef'); tokens('lvj').forEach(k => v.key(k)); assert(v.selected(0, 2) && v.selected(1, 1) && !v.selected(1, 2) && !v.selected(0, 0), 'selected() spans from the anchor to the cursor'); }
 console.log(`ok: ${LEVELS.length} levels`);
 
 // gating: every handcrafted solution uses only spells learned so far
