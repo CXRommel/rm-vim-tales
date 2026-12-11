@@ -1,6 +1,6 @@
 // vim-tales engine: a small vim subset + the levels. Shared by the UI and the tests.
 export type SpellId = 'hjkl' | 'words' | 'edges' | 'counts' | 'find' | 'search' | 'x' | 'insert' | 'lines' | 'delete' | 'motions'
-  | 'change' | 'inside' | 'around' | 'visual' | 'replace' | 'yank' | 'dot' | 'recap1' | 'recap2' | 'recap3' | 'boss';
+  | 'change' | 'inside' | 'around' | 'visual' | 'replace' | 'yank' | 'dot' | 'macro' | 'recap1' | 'recap2' | 'recap3' | 'boss';
 export type Mode = 'normal' | 'insert' | 'visual' | 'vline';
 export interface Pos { r: number; c: number }
 // where a motion lands; operators use inclusive/linewise/start to pick the range
@@ -31,6 +31,11 @@ class Vim {
   lastSearch: { re: string; back: boolean } | null = null;
   lastChange: string[] = [];
   rec: string[] | null = null;
+  // macros: q{a-z} records raw keys into regs until a bare q; @{a-z} plays them, @@ the last one played
+  regs: Record<string, string[]> = {};
+  recording: string | null = null;
+  lastMacro = '';
+  playing = 0;
   hasCount = false;
   // visual mode: the fixed end of the selection, and every key since v / V (a visual change dot-repeats them all)
   anchor: Pos = { r: 0, c: 0 };
@@ -53,6 +58,10 @@ class Vim {
   // k: a single char or '<Esc>' / '<CR>' / '<BS>'
   key(k: string): void {
     this.msg = '';
+    if (this.recording && !this.playing) {
+      if (this.mode === 'normal' && !this.pending && k === 'q') { this.recording = null; return; }
+      this.regs[this.recording].push(k);
+    }
     if (this.mode === 'insert') return this.insertKey(k);
     if (k === '<Esc>') { if (!this.pending) this.mode = 'normal'; this.pending = ''; return; }
     if (SEARCHING.test(this.pending)) { // typing a /pattern: Enter runs it, Backspace erases (past the / cancels)
@@ -412,7 +421,21 @@ class Vim {
         for (let i = 0; i < n; i++) keys.forEach(key => this.key(key));
         return 'ok';
       }
-      case 'r': return 'wait';
+      case 'r': case 'q': case '@': return 'wait';
+    }
+    if (k[0] === 'q' && k.length === 2) {
+      if (!/[a-z]/.test(k[1])) return 'bad';
+      this.recording = k[1]; this.regs[k[1]] = [];
+      return 'ok';
+    }
+    if (k[0] === '@' && k.length === 2) {
+      const reg = k[1] === '@' ? this.lastMacro : k[1], keys = this.regs[reg];
+      if (!keys) { this.msg = `register ${k[1]} is empty`; return 'ok'; }
+      if (this.playing > 9) return 'ok'; // a macro calling itself stops here
+      this.pending = ''; this.lastMacro = reg; this.playing++;
+      for (let i = 0; i < n; i++) keys.forEach(key => this.key(key));
+      this.playing--;
+      return 'ok';
     }
     if (k[0] === 'r' && k.length === 2) {
       if (this.c + n > L[this.r].length) return 'ok';
@@ -460,7 +483,7 @@ class Run {
 const HEAD: Record<string, SpellId> = { h: 'hjkl', j: 'hjkl', k: 'hjkl', l: 'hjkl', w: 'words', b: 'words', e: 'words', 0: 'edges', '^': 'edges', $: 'edges',
   G: 'counts', g: 'counts', f: 'find', F: 'find', t: 'find', T: 'find', ';': 'find', ',': 'find', x: 'x', X: 'x', i: 'hjkl', a: 'hjkl',
   I: 'lines', A: 'lines', o: 'lines', O: 'lines', J: 'lines', D: 'motions', C: 'change', s: 'change', S: 'change',
-  r: 'replace', '~': 'replace', p: 'yank', P: 'yank', u: 'hjkl', '.': 'dot', '%': 'around',
+  r: 'replace', '~': 'replace', p: 'yank', P: 'yank', u: 'hjkl', '.': 'dot', '%': 'around', q: 'macro', '@': 'macro',
   v: 'visual', V: 'visual', '/': 'search', '?': 'search', n: 'search', N: 'search', '*': 'search', '#': 'search' };
 const OPS: Record<string, SpellId> = { d: 'delete', c: 'change', y: 'yank' };
 // in visual mode ~ belongs to the visual spell, and i / a start text objects
@@ -623,6 +646,14 @@ const LEVELS: Lesson[] = [
     start: 'foo = foo + foo * foo',
     goal: 'bar = bar + bar * bar',
     par: 15, solution: 'cwbar<Esc>ff.ff.ff.',
+  },
+  {
+    id: 'macro', world: O, title: 'Parrot talk',
+    learn: 'qa records every key you press into register a, and q stops. @a plays them back, @@ plays it again, 3@a plays it three times. Fix one line, end with j, stop, then let the parrot do the rest.',
+    keys: [['qa', 'record into a'], ['q', 'stop recording'], ['@a', 'play a'], ['@@', 'play again']],
+    start: 'apple\nbanana\ncherry\ngrape',
+    goal: '- apple;\n- banana;\n- cherry;\n- grape;',
+    par: 14, solution: 'qaI- <Esc>A;<Esc>jq3@a',
   },
   // recap guardians: every round is a random spell from their group (see RECAP in game.ts)
   {

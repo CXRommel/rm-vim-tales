@@ -549,7 +549,7 @@ export function startGame() {
     $('meHPtxt').textContent = `${S.lang === 'es' ? 'PV' : 'HP'} ${B.hp}/${D_().hp}`;
     $('bMode').textContent = v.mode === 'insert' ? T().insert : v.mode === 'vline' ? 'VISUAL LINE' : v.mode.toUpperCase();
     $('bMode').className = 'mode ' + v.mode;
-    $('bPending').textContent = v.pending;
+    $('bPending').textContent = (v.recording ? `${T().recording} @${v.recording}  ` : '') + v.pending;
     $('bCount').textContent = (B.practice ? T().keysMax : T().keysPar)(run.keys, B.limit) + (run.keys > B.limit && !B.daily ? (B.practice ? T().overLimit : T().overPar) : '');
     $('bNote').textContent = nm(B.note || '');
     $('bHint').textContent = B.hint ? T().whisper(B.hint) : '';

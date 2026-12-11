@@ -9,7 +9,7 @@ const ROUNDS = 5, BOSS_ROUNDS = 8;
 const RECAP: Record<string, SpellId[]> = {
   recap1: ['hjkl', 'words', 'edges', 'counts', 'find', 'search'],
   recap2: ['x', 'insert', 'lines', 'delete', 'motions', 'change'],
-  recap3: ['inside', 'around', 'visual', 'replace', 'yank', 'dot'],
+  recap3: ['inside', 'around', 'visual', 'replace', 'yank', 'dot', 'macro'],
 };
 const PHASES = Object.values(RECAP);
 // fights against roaming monsters: how many rounds (each a random learned spell) and how much of the usual clock
@@ -421,11 +421,22 @@ function genFix(R: Rand, d: number, id: SpellId, learned: Learned): Level {
 }
 
 // round 0 is the handcrafted lesson; later rounds are generated and get harder
+// macro rounds: the same fix on every line, recorded once on line 1 and played on the rest; the goal is what the solution makes
+const MACRO_FIX = ['I- <Esc>A;<Esc>', 'I"<Esc>A",<Esc>', '0dwA!<Esc>', 'A.<Esc>0~', 'I# <Esc>A #<Esc>'];
+function genMacro(R: Rand, d: number): Level {
+  const start = sample(R, TEXT, 3 + Math.min(3, d)), n = start.length - 1;
+  const solution = `qa${pick(R, MACRO_FIX)}jq${n > 1 ? n : ''}@a`, v = new Vim(start.join('\n'));
+  tokens(solution).forEach(k => v.key(k));
+  return { start: start.join('\n'), goal: v.text, solution, par: tokens(solution).length };
+}
 function makeRound(id: SpellId, R: Rand, d: number, learned: Learned): Level {
   if (d === 0) return LV[id];
-  if (RECAP[id]) return makeRound(pick(R, RECAP[id]), R, d, learned);
+  if (id === 'macro') return genMacro(R, d);
+  // recaps and the boss only draw learned spells: a save from before a spell was added may have skipped its sage
+  const known = (ids: SpellId[]) => ids.filter(s => learned.has(s));
+  if (RECAP[id]) return makeRound(pick(R, known(RECAP[id])), R, d, learned);
   // Dr. Clicker: two rounds per phase, the last phase until the end
-  if (id === 'boss') return makeRound(pick(R, PHASES[Math.min(PHASES.length - 1, (d - 1) >> 1)]), R, d + 1, learned);
+  if (id === 'boss') return makeRound(pick(R, known(PHASES[Math.min(PHASES.length - 1, (d - 1) >> 1)])), R, d + 1, learned);
   if (MOVE_SPELLS.includes(id)) return genFix(R, d, id, learned);
   // search is a movement spell too, but battle-only (on the map it would leap straight to every chest).
   // Its par counts only hjkl and /: counted j's land almost anywhere a key cheaper, and every key over par hurts

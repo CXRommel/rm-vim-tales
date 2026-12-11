@@ -220,8 +220,8 @@ const MAPS: string[][] = [
     '######################################################### ##',
     '::::::::::::::::::::::::::::::::::::::::::::::::::$###### ##',
     '######################################################### ##',
-    '# $                           >                   $        #',
-    '############################################################',
+    '# $                           D              d    $        #',
+    '##############################>#############################',
     '############################################################',
     '::::::::::::::$#############################################',
   ],
@@ -476,7 +476,7 @@ const CHAPTERS: Chapter[] = [
       ['hero', '', ['Islands, a long pier and crab rocks. The sea only lets me cross by leaping: islands with f, planks with w and b.', 'Islas, un muelle largo y rocas de cangrejos. El mar solo me deja cruzar saltando: islas con f, tablones con w y b.']],
     ],
     map: MAPS[5],
-    levels: ['replace', 'yank', 'dot'],
+    levels: ['replace', 'yank', 'dot', 'macro'],
     sages: [
       { spr: 'captain', name: ['Captain Tilde', 'Capitán Tilde'], say: [
         ['SHOUTING or whispering, I decide! And I fix a letter without ever entering insert mode.', '¡GRITAR o susurrar, yo decido! Y arreglo una letra sin entrar nunca en modo insertar.'],
@@ -488,6 +488,10 @@ const CHAPTERS: Chapter[] = [
       ] },
       { spr: 'monk', name: ['Monk Dot', 'Monje Punto'], say: [
         ['The wise one repeats... the wise one repeats... the wise one presses dot.', 'El sabio repite... el sabio repite... el sabio pulsa punto.'],
+      ] },
+      { spr: 'parrot', name: ['Parrot Polly', 'Lorita Polly'], say: [
+        ['SQUAWK! Dot repeats one change. Polly repeats EVERYTHING! Say it once with qa, stop with q, and @a says it again!', '¡CRUAC! El punto repite un cambio. ¡Polly lo repite TODO! Dilo una vez con qa, para con q, ¡y @a lo vuelve a decir!'],
+        ['The Tape Serpent guards the way out. It rewinds every line you fix. Record once, play many!', 'La Serpiente Cinta guarda la salida. Rebobina cada línea que arreglas. ¡Graba una vez, reproduce muchas!'],
       ] },
     ],
     npcs: [
@@ -712,6 +716,7 @@ const MONSTERS: Record<SpellId, Monster> = {
   visual: { spr: 'mothBoss', name: ['Gloom Moth', 'Polilla Sombría'], taunt: ['Fffft! I ate every light in the ruins. Junk words, junk lines, and you can only see one letter at a time!', '¡Ffffit! Me comí todas las luces de las ruinas. Palabras basura, líneas basura, ¡y tú solo ves una letra a la vez!'] },
   replace: { spr: 'wolfBoss', name: ['Caps Wolf', 'Lobo Mayúsculo'], taunt: ['AWOOO! i Mess Up yOuR cApItAlS!', '¡AUUU! ¡mE cOmO tUs MaYúScUlAs!'] },
   yank: { spr: 'catBoss', name: ['Copy Cat', 'Gato Copión'], taunt: ['Meow. Hip... hooray? You\'re missing a hip.', 'Miau. ¿Hip... hurra? Te falta un hip.'] },
+  macro: { spr: 'tapeBoss', name: ['Tape Serpent', 'Serpiente Cinta'], taunt: ['Rewind... rewind... rewind... Every line the same mess. You will never type them all!', 'Rebobina... rebobina... rebobina... Cada línea el mismo lío. ¡Nunca las escribirás todas!'] },
   dot: { spr: 'owlBoss', name: ['Echo Owl', 'Búho Eco'], taunt: ['Foo! foo! foo! foo! Can you change them all?', '¡Foo! ¡foo! ¡foo! ¡foo! ¿Puedes cambiarlos todos?'] },
   recap1: { spr: 'swarmBoss', name: ['Click Swarm', 'Enjambre de Clics'], taunt: ['Click click click! A thousand pointers, a thousand gaps. Can your leaps keep up?', '¡Clic clic clic! Mil punteros, mil huecos. ¿Tus saltos pueden seguir el ritmo?'] },
   recap2: { spr: 'smearBoss', name: ['Drag Smear', 'Mancha de Arrastre'], taunt: ['Sluuurp. I dragged every line through the mud. Typos, gaps, junk: all mine.', 'Sluuurp. Arrastré cada línea por el barro. Erratas, huecos, basura: todo mío.'] },
