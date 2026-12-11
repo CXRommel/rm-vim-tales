@@ -15,6 +15,8 @@ export function startGame() {
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
   const COMBO_CRIT = 3, REPLAY_MS = 250;
+  // gold buys help mid-battle (timed fights only): a potion heals half your HP, an hourglass adds HOURGLASS_S seconds
+  const POTION_GOLD = 20, HOURGLASS_GOLD = 10, HOURGLASS_S = 5;
   // each chapter's gate monsters fight with a twist (by chapter index; the tower mixes them per round, the boss has none):
   // haste 3/4 clock but every hit buys a second, bog the clock runs double in insert mode, dark only lines near the cursor show,
   // fog the goal blurs most of the time, tide the two panes keep swapping sides (fog and tide are CSS on #battle[data-quirk])
@@ -620,6 +622,16 @@ export function startGame() {
         if (B.daily) return err(T().dailyNoHint);
         if (!B.practice) B.hp -= 5;
         B.hint = B.lv.solution; return afterHit();
+      case 'potion': case 'hourglass': {
+        if (!B || B.state !== 'fight') return err(T().itemOnly);
+        if (calm()) return err(T().noNeed);
+        const price = name === 'potion' ? POTION_GOLD : HOURGLASS_GOLD;
+        if (S.gold < price) return err(T().poor(price - S.gold));
+        S.gold -= price; save(); sfx('heart');
+        if (name === 'potion') { B.hp = Math.min(D_().hp, B.hp + Math.ceil(D_().hp / 2)); B.note = T().potion(price); }
+        else { B.end += HOURGLASS_S * 1000; B.secs += HOURGLASS_S; B.note = T().hourglass(HOURGLASS_S, price); }
+        return renderBattle();
+      }
       case 'e!': case 'e':
         if (!B || B.state !== 'fight') return err(T().noFile);
         B.run = new Run(B.lv); B.note = T().restarted; return renderBattle();
