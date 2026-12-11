@@ -1,6 +1,6 @@
 // vim-tales game controller: drives the DOM rendered by the Solid components (menu, overworld, dialog, battle, : command line).
 // ponytail: imperative DOM updates by id; move state into Solid signals component by component.
-import { Run, LEVELS, stars, locked } from '../core/engine.ts';
+import { Run, LEVELS, stars, locked, tokens } from '../core/engine.ts';
 import { World, replayBonus, makeRound, useText, rng, pick as pickR, roundSecs, LV as LV_EN, ROUNDS, BOSS_ROUNDS, FIGHTS, HIDDEN } from '../core/game.ts';
 import { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING } from '../core/story.ts';
 import { sprite, outfit, groundTiles, NAMES } from '../core/sprites.ts';
@@ -14,7 +14,7 @@ export function startGame() {
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
-  const COMBO_CRIT = 3;
+  const COMBO_CRIT = 3, REPLAY_MS = 250;
   const DIFF = { easy: { hearts: 5, hp: 50, pace: 4 }, normal: { hearts: 3, hp: 30, pace: 2.5 }, hard: { hearts: 1, hp: 15, pace: 1.5 } };
 
   // every sprite becomes a CSS class once (.s-rat), so map tiles stay tiny <i> tags
@@ -382,11 +382,12 @@ export function startGame() {
     if (!left) { sfx('lose'); B.state = 'lost'; B.note = T().timeUp + ' ' + lostNote(); renderBattle(); }
   }
   const lostNote = () => (B.foe ? T().lostRoam : T().lost);
-  function endBattle() { clearInterval(B.timer); $('battle').hidden = true; B = null; }
+  function endBattle() { clearInterval(B.timer); clearInterval(B.replay); $('battle').hidden = true; B = null; }
   // losing to a roamer costs a heart, like fleeing from one
   const roamerLost = () => { endBattle(); hurt(); };
   function battleKey(k) {
     if (B.state === 'lost') { if (k === '<CR>') B.foe ? roamerLost() : startBattle(B.id, B.training); return; }
+    if (B.state === 'replay') { if (k === '<CR>' || k === '<Esc>') endReplay(); return; }
     if (B.state !== 'fight') return;
     if (k.startsWith('Arrow')) { if (!B.practice) B.hp -= 3; B.note = T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
     const miss = locked(B.run.vim, k, unlocked());
@@ -420,10 +421,26 @@ export function startGame() {
     B.state = 'pause';
     B.note = B.round >= B.total ? T().finalBlow : T().cleared(n, perfect) + (B.combo > 1 ? ' ' + T().combo(B.combo) : '') + (crit ? ' ' + T().crit : '');
     renderBattle();
-    setTimeout(() => {
-      if (B.round >= B.total) { $('foeIcon').classList.add('dead'); return setTimeout(winBattle, 700); }
-      B.state = 'fight'; newRound();
-    }, 800);
+    setTimeout(perfect ? nextRound : sageWay, 800);
+  }
+  function nextRound() {
+    if (B.round >= B.total) { $('foeIcon').classList.add('dead'); return setTimeout(winBattle, 700); }
+    B.state = 'fight'; newRound();
+  }
+  // over par: the round replays from the start with the solver's par keys, one per REPLAY_MS; Enter or Esc skips
+  function sageWay() {
+    const ks = tokens(B.lv.solution);
+    let shown = '';
+    B.state = 'replay'; B.run = new Run(B.lv); B.note = T().sageWay(B.lv.par, ''); renderBattle();
+    B.replay = setInterval(() => {
+      if (!ks.length) { clearInterval(B.replay); B.replay = setTimeout(endReplay, 1200); return; }
+      const k = ks.shift(); B.run.press(k); shown += k;
+      B.note = T().sageWay(B.lv.par, shown); renderBattle();
+    }, REPLAY_MS);
+  }
+  function endReplay() {
+    if (B?.state !== 'replay') return;
+    clearInterval(B.replay); nextRound();
   }
   function winBattle() {
     if (B.foe) {
