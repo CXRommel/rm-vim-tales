@@ -234,7 +234,7 @@ const ART: Record<string, string[]> = {
 const CAST: Record<string, [string, string]> = {
   elder: ['sage', '6 1 c f 7'], wanderer: ['sage', '3 b a f f'], margin: ['sage', '2 d 7 f 7'],
   seeker: ['hood', '0 1 5 f'], fairy: ['long', 'a e 7 f'], djinn: ['sage', 'c 2 a c c'], mer: ['long', 'c 3 b f'],
-  smith: ['helm', '5 4 0 f 4'], changeling: ['sage', 'd 2 e f f'], witch: ['sage', '0 2 b f f'], monk: ['hood', '9 9 4 f'],
+  parrot: ['hat', '8 b 4 f'], smith: ['helm', '5 4 0 f 4'], changeling: ['sage', 'd 2 e f f'], witch: ['sage', '0 2 b f f'], monk: ['hood', '9 9 4 f'],
   king: ['crown', 'a d 7 6 6'], wizard: ['sage', '1 1 a f 7'],
   mom: ['long', '4 e 7 f'], farmer: ['hat', 'a 3 4 f'], fisher: ['hat', 'c c 1 f'], shepherd: ['hat', '4 7 4 f'],
   girl: ['long', '9 8 7 f'], ferry: ['hat', '5 4 5 f'], scribe: ['folk', '6 2 1 f'], kid: ['folk', '4 c 4 f'],
@@ -253,6 +253,7 @@ const BOSS: Record<string, [string, string, [number, number, string][]]> = {
   snailBoss: ['snail', '4:1 9:c f:b 0:8', [[2, 3, 'a.a.a.a'], [3, 3, '.a.a.a']]],
   boarBoss: ['boar', '4:8 5:0 7:a', [[8, 7, '6.6.6.6'], [9, 7, '6.6.6.6'], [10, 7, '6.6.6.6']]],
   serpentBoss: ['serpent', 'b:9 3:4', [[2, 7, '666'], [3, 7, '6c6'], [4, 7, '666'], [5, 10, '6'], [6, 11, '6']]],
+  tapeBoss: ['serpent', 'b:c 3:1', [[2, 7, '666'], [3, 7, '6c6'], [4, 7, '666'], [5, 10, '6'], [6, 11, '6']]],
   toadBoss: ['toad', 'b:3 f:a', [[2, 6, 'a..a'], [3, 6, 'aaaa'], [4, 6, 'a8aa'], [6, 3, 'e'], [8, 12, 'e'], [7, 5, 'e']]],
   goblinBoss: ['goblin', '8:b 2:1', [[4, 4, '000000'], [4, 10, '00'], [5, 10, '00'], [3, 0, 'a'], [3, 15, 'a']]],
   lizardBoss: ['lizard', '9:c 4:1', [[7, 1, 'a.a.a.a.a'], [4, 11, 'aaa']]],
