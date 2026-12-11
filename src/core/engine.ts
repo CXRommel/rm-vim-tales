@@ -33,6 +33,8 @@ class Vim {
   rec: string[] | null = null;
   // macros: q{a-z} records raw keys into regs until a bare q; @{a-z} plays them, @@ the last one played
   regs: Record<string, string[]> = {};
+  // marks: m{a-z} saves the cursor; '{a} jumps to its line (first non-blank), `{a} to the exact spot
+  marks: Record<string, Pos> = {};
   recording: string | null = null;
   lastMacro = '';
   playing = 0;
@@ -148,6 +150,12 @@ class Vim {
     const L = this.lines, r = this.r, c = this.c;
     const rep = (f: (this: Vim, r: number, c: number) => Pos) => { let p = { r, c }; for (let i = 0; i < n; i++) p = f.call(this, p.r, p.c); return p; };
     const line = (nr: number) => Math.max(0, Math.min(L.length - 1, nr));
+    if ((k[0] === "'" || k[0] === '`') && k.length === 2) {
+      const m = this.marks[k[1]];
+      if (!m) { this.msg = `mark ${k[1]} not set`; return 'fail'; }
+      const mr = line(m.r);
+      return k[0] === "'" ? { r: mr, c: this.firstNB(mr), linewise: true } : { r: mr, c: Math.min(m.c, L[mr].length) };
+    }
     switch (k) {
       case 'h': return { r, c: Math.max(0, c - n) };
       case 'l': return { r, c: Math.min(c + n, L[r].length) };
@@ -170,6 +178,7 @@ class Vim {
         if (op && p.r > prev.r) p = { r: prev.r, c: L[prev.r].length }; // dw stops at end of line
         return p;
       }
+      case "'": case '`': return 'wait';
       case 'e': return { ...rep(this.wordEnd), inclusive: true };
       case 'b': return rep(this.wordBack);
       case '%': { // the bracket under (or after) the cursor on this line → its partner, across lines
@@ -421,7 +430,12 @@ class Vim {
         for (let i = 0; i < n; i++) keys.forEach(key => this.key(key));
         return 'ok';
       }
-      case 'r': case 'q': case '@': return 'wait';
+      case 'r': case 'q': case '@': case 'm': return 'wait';
+    }
+    if (k[0] === 'm' && k.length === 2) {
+      if (!/[a-z]/.test(k[1])) return 'bad';
+      this.marks[k[1]] = { r: this.r, c: this.c };
+      return 'ok';
     }
     if (k[0] === 'q' && k.length === 2) {
       if (!/[a-z]/.test(k[1])) return 'bad';

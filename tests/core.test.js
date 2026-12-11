@@ -30,6 +30,8 @@ assert.equal(t('a\nb\nc', 'qaI-<Esc>jq2@a'), '-a\n-b\n-c', 'q records, 2@a plays
 assert.equal(t('a\nb\nc', 'qbA!<Esc>jq@b@@'), 'a!\nb!\nc!', '@@ replays the last macro');
 assert.equal(t('a b', 'qqiq<Esc>q'), 'qa b', 'q in insert mode is text, the next bare q stops');
 assert.equal(t('ab', '@z'), 'ab', 'an empty register does nothing');
+assert.equal(t('aa\nbb\ncc', "lmaGx`ax"), 'a\nbb\nc', '`a jumps back to the exact mark');
+assert.equal(t('  a\nb\nc', "jmakk'add"), '  a\nc', "'a jumps to the mark's line and works with operators");
 const at = (start, keys) => { const v = new Vim(start); tokens(keys).forEach(k => v.key(k)); return [v.r, v.c]; };
 assert.deepEqual(at('ab\ncd ab\nab', '/ab<CR>'), [1, 3], '/ finds the next match across lines');
 assert.deepEqual(at('ab\ncd ab\nab', '/ab<CR>nn'), [0, 0], 'n wraps around to the top');
@@ -81,6 +83,14 @@ for (const lv of LEVELS) for (let seed = 1; seed <= 6; seed++) {
   }
 }
 for (const k of 'ia') assert.equal(new World(CHAPTERS[0]).key(k, upTo('hjkl')).locked, 'battle', `${k} must not edit the map`);
+{ // marks on the map: locked until learned, then ma / 'a teleport back
+  const w = new World({ map: ['######', '#@   #', '######'] }), L = new Set([...upTo('hjkl'), 'marks']);
+  assert.equal(w.key('m', upTo('hjkl')).locked, 'marks', 'marks need the anchor');
+  assert.equal(w.key('a', upTo('hjkl')).locked, 'marks', 'the letter after a locked m is eaten too');
+  w.key('m', L); w.key('a', L); w.key('l', L); w.key('l', L);
+  w.key("'", L); w.key('a', L);
+  assert.deepEqual([w.r, w.c], [1, 1], "'a teleports to the mark on the map");
+}
 { // walking into a roaming monster starts a fight with that monster
   const w = new World(CHAPTERS[0]), foe = { r: w.r, c: w.c + 1, dr: 0, dc: 0 };
   w.roamers = [foe];

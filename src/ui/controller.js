@@ -74,7 +74,7 @@ export function startGame() {
   } });
   const learnedSet = () => new Set(['hjkl', ...S.learned]);
   // :dev unlocks every spell, so any command works without learning it first
-  const unlocked = () => (document.body.classList.contains('dev') ? new Set(LEVELS.map(l => l.id)) : learnedSet());
+  const unlocked = () => (document.body.classList.contains('dev') ? new Set([...LEVELS.map(l => l.id), 'marks']) : S.marks ? new Set([...learnedSet(), 'marks']) : learnedSet());
   const level = () => 1 + Object.keys(S.best).length;
   const spellKeys = id => LV[id].keys.map(k => k[0]).join(' ');
   function save() {
@@ -235,6 +235,7 @@ export function startGame() {
     note('');
     if (ev.locked === 'unknown') note(S.ch ? T().nothing : T().nothingWalk);
     else if (ev.locked === 'battle') note(T().battleOnly);
+    else if (ev.locked === 'marks') note(T().marksLocked);
     else if (ev.locked) note(T().notLearned(LV[ev.locked].title));
     if (ev.face) face = ev.face;
     if (ev.blocked) note(T().cantLand);
@@ -899,7 +900,9 @@ export function startGame() {
     save(); hud();
     renderBooth(Bo.prize === Bo.i ? T().chestWin(CHEST_WIN) : T().chestLose);
   }
-  const ACTS = { shop: () => openBooth('shop'), chest: () => openBooth('chest'), dojo: () => startDojo(true) };
+  // the Ferryman's anchor: marks on every map from now on (ma saves the spot, 'a or `a teleports back; marks reset with the map)
+  const learnMarks = () => { if (S.marks) return draw(); S.marks = true; sfx('learn'); save(); draw(); say([hero(T().marksLearned)]); };
+  const ACTS = { shop: () => openBooth('shop'), chest: () => openBooth('chest'), dojo: () => startDojo(true), marks: learnMarks };
 
   // ---------- lesson index: every spell with its commands; replay any monster you've beaten ----------
   let I = null;
