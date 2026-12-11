@@ -2,7 +2,7 @@
 // ponytail: imperative DOM updates by id; move state into Solid signals component by component.
 import { Run, LEVELS, stars, locked, tokens } from '../core/engine.ts';
 import { World, replayBonus, makeRound, useText, rng, pick as pickR, roundSecs, LV as LV_EN, ROUNDS, BOSS_ROUNDS, FIGHTS, HIDDEN } from '../core/game.ts';
-import { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING } from '../core/story.ts';
+import { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING, BOSS_PHASES } from '../core/story.ts';
 import { sprite, outfit, groundTiles, NAMES } from '../core/sprites.ts';
 import { CODE_LANGS, download } from '../core/text.ts';
 import { UI, LESSONS_ES, fingers } from './i18n.js';
@@ -18,6 +18,10 @@ export function startGame() {
   // each chapter's gate monsters fight with a twist (by chapter index; the tower mixes them per round, the boss has none):
   // haste 3/4 clock but every hit buys a second, bog the clock runs double in insert mode, dark only lines near the cursor show,
   // fog the goal blurs most of the time, tide the two panes keep swapping sides (fog and tide are CSS on #battle[data-quirk])
+  // Dr. Clicker's phase for a round (as makeRound picks them; -1 is the opening refactor), and from phase 1 on he clicks
+  // the cursor somewhere random every CLICK_EVERY[phase] seconds; each click adds CLICK_PAR keys to par and their time to the clock
+  const bossPhase = d => (d ? Math.min(BOSS_PHASES.length - 1, (d - 1) >> 1) : -1);
+  const CLICK_EVERY = [0, 10, 6], CLICK_PAR = 4;
   const QUIRKS = ['haste', 'bog', 'dark', 'fog', 'tide'], CH_QUIRK = [null, 'haste', 'bog', 'dark', 'fog', 'tide', 'mix'];
   // daily golf: puzzle number 1 is 2026-12-10; the day is the local calendar day
   const DAILY_ROUNDS = 3, DAILY_EPOCH = Date.UTC(2026, 11, 10) / 864e5;
@@ -352,7 +356,7 @@ export function startGame() {
     clearInterval(B?.timer);
     const m = daily ? { spr: 'sensei', name: T().dailyFoe } : foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
     const quirk = foe || practice || daily || id === 'boss' ? null : CH_QUIRK[CHAPTERS.findIndex(c => c.levels.includes(id))];
-    B = { id, training, foe, practice, daily, mix: quirk === 'mix', quirk, R: rng(daily ? daily.day : Date.now() | 0), round: 0,
+    B = { id, training, foe, practice, daily, phase: -1, nextClick: 0, mix: quirk === 'mix', quirk, R: rng(daily ? daily.day : Date.now() | 0), round: 0,
       total: practice ? 1 : daily ? DAILY_ROUNDS : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
       hp: D_().hp, keys: 0, par: 0, combo: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
     $('foeIcon').className = 'sprite'; $('foeIcon').innerHTML = img(m.spr);
@@ -374,6 +378,7 @@ export function startGame() {
     // ponytail: "used the spell" = finished within 1.5x par (par is the cheapest path with the new spell); track the keys used if that proves too loose
     B.limit = B.practice ? Math.ceil(B.lv.par * 1.5) : B.lv.par;
     B.hint = ''; B.note = B.practice ? T().practiceNote(spellKeys(B.spell)) : B.round ? '' : T().goalNote;
+    B.nextClick = 0;
     if (B.mix) B.quirk = pickR(B.R, QUIRKS);
     $('battle').dataset.quirk = B.quirk || '';
     if (B.quirk && !B.round) B.note += ' ' + T().quirks[B.quirk];
@@ -392,6 +397,8 @@ export function startGame() {
     if (calm()) { $('bTime').style.width = '100%'; $('bClock').textContent = '⏱ ∞'; return; }
     if (B.state !== 'fight') return;
     if (B.quirk === 'bog' && B.run.vim.mode === 'insert') B.end -= 100;
+    const every = B.id === 'boss' && !B.foe ? CLICK_EVERY[bossPhase(B.round)] : 0;
+    if (every && Date.now() >= B.nextClick) { if (B.nextClick) clickAttack(); B.nextClick = Date.now() + every * 1000; }
     const left = Math.max(0, B.end - Date.now());
     $('bTime').style.width = (left / (B.secs * 1000)) * 100 + '%';
     $('bTime').parentElement.classList.toggle('low', left < B.secs * 250);
@@ -399,6 +406,16 @@ export function startGame() {
     if (!left) { sfx('lose'); B.state = 'lost'; B.note = T().timeUp + ' ' + lostNote(); renderBattle(); }
   }
   const calm = () => B.practice || B.daily;
+  // Dr. Clicker's attack: the cursor jumps to a random spot (only in normal mode, so no edit is cut in half)
+  function clickAttack() {
+    const v = B.run.vim;
+    if (v.mode !== 'normal' || v.pending) return;
+    v.r = Math.floor(Math.random() * v.lines.length);
+    v.c = v.want = Math.floor(Math.random() * Math.max(1, v.lines[v.r].length));
+    B.lv = { ...B.lv, par: B.lv.par + CLICK_PAR }; B.limit += CLICK_PAR; B.end += CLICK_PAR * D_().pace * 1000;
+    sfx('click'); hit('meIcon'); B.note = T().clicked(CLICK_PAR);
+    renderBattle();
+  }
   const lostNote = () => (B.foe ? T().lostRoam : T().lost);
   function endBattle() { $('battle').dataset.quirk = ''; clearInterval(B.timer); clearInterval(B.replay); $('battle').hidden = true; B = null; }
   // losing to a roamer costs a heart, like fleeing from one
@@ -444,7 +461,10 @@ export function startGame() {
   }
   function nextRound() {
     if (B.round >= B.total) { $('foeIcon').classList.add('dead'); return setTimeout(winBattle, 700); }
-    B.state = 'fight'; newRound();
+    const go = () => { B.state = 'fight'; newRound(); }, ph = B.id === 'boss' && !B.foe ? bossPhase(B.round) : -1;
+    if (ph <= B.phase) return go();
+    B.phase = ph;
+    say([[tx(MONSTERS.boss.name), tx(BOSS_PHASES[ph]), 'clicker']], go);
   }
   // over par: the round replays from the start with the solver's par keys, one per REPLAY_MS; Enter or Esc skips
   function sageWay() {
