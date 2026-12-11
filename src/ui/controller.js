@@ -14,6 +14,7 @@ export function startGame() {
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
+  const COMBO_CRIT = 3;
   const DIFF = { easy: { hearts: 5, hp: 50, pace: 4 }, normal: { hearts: 3, hp: 30, pace: 2.5 }, hard: { hearts: 1, hp: 15, pace: 1.5 } };
 
   // every sprite becomes a CSS class once (.s-rat), so map tiles stay tiny <i> tags
@@ -343,7 +344,7 @@ export function startGame() {
     clearInterval(B?.timer);
     const m = foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
     B = { id, training, foe, practice, R: rng(Date.now() | 0), round: 0, total: practice ? 1 : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
-      hp: D_().hp, keys: 0, par: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
+      hp: D_().hp, keys: 0, par: 0, combo: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
     $('foeIcon').className = 'sprite'; $('foeIcon').innerHTML = img(m.spr);
     $('meIcon').innerHTML = img('hero');
     $('foeName').textContent = tx(m.name);
@@ -409,10 +410,15 @@ export function startGame() {
       endBattle(); draw();
       return say([person(sage, T().practiceDone(LV[id].title))], draw);
     }
-    sfx(B.round + 1 >= B.total ? 'win' : 'round');
-    B.keys += B.run.keys; B.par += B.lv.par; B.round++;
+    // combo: rounds in a row at or under par; from COMBO_CRIT on, each one is a critical that skips the next round
+    const perfect = B.run.keys <= B.lv.par, n = B.round + 1;
+    B.combo = perfect ? B.combo + 1 : 0;
+    const crit = B.combo >= COMBO_CRIT && n + 1 < B.total;
+    sfx(n >= B.total ? 'win' : crit ? 'crit' : 'round');
+    if (crit) hit('foeIcon');
+    B.keys += B.run.keys; B.par += B.lv.par; B.round += crit ? 2 : 1;
     B.state = 'pause';
-    B.note = B.round >= B.total ? T().finalBlow : T().cleared(B.round, B.run.keys <= B.lv.par);
+    B.note = B.round >= B.total ? T().finalBlow : T().cleared(n, perfect) + (B.combo > 1 ? ' ' + T().combo(B.combo) : '') + (crit ? ' ' + T().crit : '');
     renderBattle();
     setTimeout(() => {
       if (B.round >= B.total) { $('foeIcon').classList.add('dead'); return setTimeout(winBattle, 700); }
@@ -473,7 +479,7 @@ export function startGame() {
     $('bGoal').innerHTML = goal.map((l, r) => line(l, r, null, l === v.lines[r] ? 'ok' : '', v.lines[r], 'miss')).join('');
     const foe = B.state === 'pause' ? (B.total - B.round) / B.total : (B.total - B.round - 1 + roundLeft()) / B.total;
     $('foeHP').style.width = foe * 100 + '%';
-    $('round').textContent = (B.practice ? T().practiceTag + ' · ' : B.foe ? T().fights[B.foe.kind][0] + ' · ' : '') + `${T().round} ${Math.min(B.round + 1, B.total)}/${B.total}`;
+    $('round').textContent = (B.practice ? T().practiceTag + ' · ' : B.foe ? T().fights[B.foe.kind][0] + ' · ' : '') + `${T().round} ${Math.min(B.round + 1, B.total)}/${B.total}` + (B.combo > 1 ? `  🔥x${B.combo}` : '');
     $('meHP').style.width = (B.hp / D_().hp) * 100 + '%';
     $('meHPtxt').textContent = `${S.lang === 'es' ? 'PV' : 'HP'} ${B.hp}/${D_().hp}`;
     $('bMode').textContent = v.mode === 'insert' ? T().insert : v.mode === 'vline' ? 'VISUAL LINE' : v.mode.toUpperCase();

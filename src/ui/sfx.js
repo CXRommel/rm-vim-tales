@@ -13,6 +13,7 @@ const SOUNDS = {
   lose: [[392, .15, 'triangle'], [330, .15, 'triangle'], [262, .4, 'triangle']],
   learn: [[659, .08, 'triangle'], [880, .08, 'triangle'], [1319, .2, 'triangle']],
   blip: [[880, .03, 'square']],
+  crit: [[784, .05, 'square'], [1047, .05, 'square'], [1568, .05, 'square'], [2093, .15, 'square']],
 };
 
 // music loops: lead is one note per eighth (- rests), bass one note per quarter, so bass has half as many notes as lead
