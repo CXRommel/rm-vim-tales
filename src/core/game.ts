@@ -432,9 +432,11 @@ function genMacro(R: Rand, d: number): Level {
 function makeRound(id: SpellId, R: Rand, d: number, learned: Learned): Level {
   if (d === 0) return LV[id];
   if (id === 'macro') return genMacro(R, d);
-  if (RECAP[id]) return makeRound(pick(R, RECAP[id]), R, d, learned);
+  // recaps and the boss only draw learned spells: a save from before a spell was added may have skipped its sage
+  const known = (ids: SpellId[]) => ids.filter(s => learned.has(s));
+  if (RECAP[id]) return makeRound(pick(R, known(RECAP[id])), R, d, learned);
   // Dr. Clicker: two rounds per phase, the last phase until the end
-  if (id === 'boss') return makeRound(pick(R, PHASES[Math.min(PHASES.length - 1, (d - 1) >> 1)]), R, d + 1, learned);
+  if (id === 'boss') return makeRound(pick(R, known(PHASES[Math.min(PHASES.length - 1, (d - 1) >> 1)])), R, d + 1, learned);
   if (MOVE_SPELLS.includes(id)) return genFix(R, d, id, learned);
   // search is a movement spell too, but battle-only (on the map it would leap straight to every chest).
   // Its par counts only hjkl and /: counted j's land almost anywhere a key cheaper, and every key over par hurts
