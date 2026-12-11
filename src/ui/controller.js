@@ -15,6 +15,9 @@ export function startGame() {
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
   const COMBO_CRIT = 3, REPLAY_MS = 250;
+  // New Game+ ("remix", after the ending): the journey again with spells, gold and costumes kept; half the clock,
+  // arrows lose the round, and S.best starts empty so stars rank each chapter anew (the first run's stars wait in S.remix.classic)
+  const REMIX_TIME = 0.5;
   const CHASE = 3; // roamers this many steps away hunt the hero
   // gold buys help mid-battle (timed fights only): a potion heals half your HP, an hourglass adds HOURGLASS_S seconds
   const POTION_GOLD = 20, HOURGLASS_GOLD = 10, HOURGLASS_S = 5;
@@ -78,7 +81,7 @@ export function startGame() {
   const learnedSet = () => new Set(['hjkl', ...S.learned]);
   // :dev unlocks every spell, so any command works without learning it first
   const unlocked = () => (document.body.classList.contains('dev') ? new Set([...LEVELS.map(l => l.id), 'marks']) : S.marks ? new Set([...learnedSet(), 'marks']) : learnedSet());
-  const level = () => 1 + Object.keys(S.best).length;
+  const level = () => 1 + Object.keys(S.remix?.classic || S.best).length; // the remix keeps the level the first run reached
   const spellKeys = id => LV[id].keys.map(k => k[0]).join(' ');
   function save() {
     S.lines = [...world.lines]; S.pos = { r: world.r, c: world.c };
@@ -220,7 +223,7 @@ export function startGame() {
     $('chestsHud').innerHTML = `${img('chestOpen')} ${chestsOpened()}/${world.chests.length}`;
     $('keysHud').innerHTML = `${img('key')} ${S.keys}`;
     $('lv').textContent = `${S.name} · ${S.lang === 'es' ? 'NV' : 'LV'} ${level()}`;
-    $('stars').textContent = `★ ${Object.values(S.best).reduce((a, b) => a + b, 0)}/${LEVELS.length * 3}`;
+    $('stars').textContent = `${S.remix ? 'REMIX ' : ''}★ ${Object.values(S.best).reduce((a, b) => a + b, 0)}/${LEVELS.length * 3}`;
   }
 
   // standing on the exit with chests left: y leaves, any other key steps back to where you came from
@@ -388,7 +391,7 @@ export function startGame() {
     $('battle').dataset.quirk = B.quirk || '';
     if (B.quirk && !B.round) B.note += ' ' + T().quirks[B.quirk];
     else if (B.mix) B.note = T().quirks[B.quirk];
-    B.secs = roundSecs(B.lv.par, D_().pace, B.foe ? FIGHTS[B.foe.kind].time : B.quirk === 'haste' ? 0.75 : 1);
+    B.secs = roundSecs(B.lv.par, D_().pace, (B.foe ? FIGHTS[B.foe.kind].time : B.quirk === 'haste' ? 0.75 : 1) * (S.remix ? REMIX_TIME : 1));
     B.end = Date.now() + B.secs * 1000;
     const lv = LV[B.spell];
     $('bKeys').innerHTML = [...lv.keys.filter(([k]) => k !== 'u'), ['u', LV.hjkl.keys.at(-1)[1]]].map(([k, d]) => `<span><kbd>${esc(k)}</kbd> ${esc(d)}</span>`).join('');
@@ -429,7 +432,7 @@ export function startGame() {
     if (B.state === 'lost') { if (k === '<CR>') B.foe ? roamerLost() : startBattle(B.id, B.training); return; }
     if (B.state === 'replay') { if (k === '<CR>' || k === '<Esc>') endReplay(); return; }
     if (B.state !== 'fight') return;
-    if (k.startsWith('Arrow')) { if (!calm()) B.hp -= 3; B.note = T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
+    if (k.startsWith('Arrow')) { if (!calm()) B.hp -= S.remix ? B.hp : 3; B.note = S.remix && !calm() ? T().arrowRemix : T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
     const miss = locked(B.run.vim, k, unlocked());
     if (miss) { B.run.vim.pending = ''; B.note = T().notLearnedB(LV[miss].title); return renderBattle(); }
     const before = roundLeft();
@@ -609,7 +612,8 @@ export function startGame() {
       }
       case 'stats': {
         const total = Object.values(S.best).reduce((a, b) => a + b, 0);
-        return say([hero(T().stats(level(), S.hearts, MAX_HEARTS, S.gold, S.keys, total, LEVELS.length * 3, S.learned.length, LEVELS.length))]);
+        const rank = CHAPTERS.map((ch, i) => `${i + 1}: ${ch.levels.reduce((a, id) => a + (S.best[id] || 0), 0)}/${ch.levels.length * 3}`).join(' · ');
+        return say([hero(T().stats(level(), S.hearts, MAX_HEARTS, S.gold, S.keys, total, LEVELS.length * 3, S.learned.length, LEVELS.length)), ...(S.remix ? [hero(T().remixRank(rank))] : [])]);
       }
       case 'back': if (notInBattle()) return; exitAsk = null; world.place(S.spawn.r, S.spawn.c); save(); draw(); return showCmd('⏪ ' + T().back);
       case 'train': {
@@ -668,6 +672,13 @@ export function startGame() {
       case 'w': save(); return showCmd(T().written);
       case 'wq': case 'x': save(); return showCmd(T().seeYou);
       case 'new': return err(T().newNo);
+      case 'remix': return notInBattle() || err(S.done ? T().remixAsk : T().remixLocked);
+      case 'remix!':
+        if (notInBattle()) return;
+        if (!S.done) return err(T().remixLocked);
+        S = { ...S, remix: { classic: S.remix?.classic || S.best }, best: {}, ch: 0, village: false, lines: null, pos: null, spawn: null, maps: {}, taken: [], keys: 0, hearts: D_().hearts };
+        loadWorld(); save(); draw();
+        return say([[T().remixTitle, T().remixOn, 'elder']]);
       case 'new!':
         if (B) endBattle();
         return showMenu('name');
