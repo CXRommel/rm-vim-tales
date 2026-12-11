@@ -42,6 +42,7 @@ export interface Roamer extends Pos { dr: number; dc: number; key?: string }
 class World {
   roamers: Roamer[] = [];
   start!: Pos;
+  chase = 0; // roamers this close (in steps) walk toward the hero instead of patrolling; 0 = never
   swallow = false; // a locked m / ' also eats its letter, so ma doesn't read the a as append
   nav: Vim;
   npcAt: Record<string, number> = {};
@@ -117,7 +118,14 @@ class World {
   }
   // monsters take one step per command: a 9j dash or a $ leap outruns them
   turn(ev: MapEvent) {
+    const free = (m: Roamer, r: number, c: number) => (' .='.includes(this.at(r, c) || '#') || (r === this.r && c === this.c)) && !this.roamers.some(o => o !== m && o.r === r && o.c === c);
     for (const m of this.roamers) {
+      const dr = this.r - m.r, dc = this.c - m.c;
+      // a chaser tries the longer axis first, then the other; boxed in, it falls back to its patrol
+      const toward = Math.abs(dr) + Math.abs(dc) <= this.chase ? ([[Math.sign(dr), 0], [0, Math.sign(dc)]] as const).filter(([a, b]) => a || b) : [];
+      if (Math.abs(dc) > Math.abs(dr)) toward.reverse();
+      const go = toward.find(([a, b]) => free(m, m.r + a, m.c + b));
+      if (go) { m.r += go[0]; m.c += go[1]; if (m.r === this.r && m.c === this.c) ev.foe ||= m; continue; }
       for (let tries = 0; tries < 2; tries++) {
         const r = m.r + m.dr, c = m.c + m.dc;
         if (' .='.includes(this.at(r, c) || '#') && !this.roamers.some(o => o !== m && o.r === r && o.c === c)) { m.r = r; m.c = c; break; }
