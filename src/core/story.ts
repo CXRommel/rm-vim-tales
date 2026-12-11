@@ -728,6 +728,13 @@ const ROAMERS: Record<string, Tx> = {
   pointer: ['Living Pointer', 'Puntero Viviente'],
 };
 
+// Dr. Clicker between his phases (game.ts makes rounds 1-2 motions, 3-4 edits, 5+ text objects); from phase 1 on he clicks your cursor away
+const BOSS_PHASES: Tx[] = [
+  ['Hmph. A lucky refactor. Now chase my pointers, if your little cursor can keep up!', 'Hmph. Una refactorización con suerte. ¡Ahora persigue mis punteros, si tu cursorcito puede!'],
+  ['ENOUGH! My mouse is awake. CLICK! Where did your cursor go? CLICK CLICK!', '¡BASTA! Mi ratón despertó. ¡CLIC! ¿Dónde quedó tu cursor? ¡CLIC CLIC!'],
+  ['DOUBLE-CLICK! TRIPLE-CLICK! I will scatter your cursor across every line of this tower!', '¡DOBLE CLIC! ¡TRIPLE CLIC! ¡Esparciré tu cursor por cada línea de esta torre!'],
+];
+
 const ENDING: Line[] = [
   ['clicker', '', ['DR. CLICKER shatters into a thousand pixels. His mouse pointer flickers... and fades. GAME OVER, doctor.', 'El DR. CLICKER estalla en mil píxeles. Su puntero parpadea... y se apaga. GAME OVER, doctor.']],
   ['', '', ['Across Textoria, hands return to the home row. The words heal. The swamp clears. The fields can be counted again.', 'Por toda Textoria, las manos vuelven a la fila guía. Las palabras sanan. El pantano se aclara. Los campos pueden contarse de nuevo.']],
@@ -735,4 +742,4 @@ const ENDING: Line[] = [
   ['', '', ['THE END. Replay any battle with :train to earn ★★★ on every one. Then try the Vimmer level.', 'FIN. Repite cualquier batalla con :train y consigue ★★★ en todas. Luego prueba el nivel Vimmer.']],
 ];
 
-export { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING };
+export { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING, BOSS_PHASES };
