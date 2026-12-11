@@ -15,6 +15,10 @@ export function startGame() {
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
   const COMBO_CRIT = 3, REPLAY_MS = 250;
+  // each chapter's gate monsters fight with a twist (by chapter index; the tower mixes them per round, the boss has none):
+  // haste 3/4 clock but every hit buys a second, bog the clock runs double in insert mode, dark only lines near the cursor show,
+  // fog the goal blurs most of the time, tide the two panes keep swapping sides (fog and tide are CSS on #battle[data-quirk])
+  const QUIRKS = ['haste', 'bog', 'dark', 'fog', 'tide'], CH_QUIRK = [null, 'haste', 'bog', 'dark', 'fog', 'tide', 'mix'];
   // daily golf: puzzle number 1 is 2026-12-10; the day is the local calendar day
   const DAILY_ROUNDS = 3, DAILY_EPOCH = Date.UTC(2026, 11, 10) / 864e5;
   const today = () => { const d = new Date(); return Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5); };
@@ -347,7 +351,8 @@ export function startGame() {
   function startBattle(id, training, foe = null, practice = false, daily = null) {
     clearInterval(B?.timer);
     const m = daily ? { spr: 'sensei', name: T().dailyFoe } : foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
-    B = { id, training, foe, practice, daily, R: rng(daily ? daily.day : Date.now() | 0), round: 0,
+    const quirk = foe || practice || daily || id === 'boss' ? null : CH_QUIRK[CHAPTERS.findIndex(c => c.levels.includes(id))];
+    B = { id, training, foe, practice, daily, mix: quirk === 'mix', quirk, R: rng(daily ? daily.day : Date.now() | 0), round: 0,
       total: practice ? 1 : daily ? DAILY_ROUNDS : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
       hp: D_().hp, keys: 0, par: 0, combo: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
     $('foeIcon').className = 'sprite'; $('foeIcon').innerHTML = img(m.spr);
@@ -369,7 +374,11 @@ export function startGame() {
     // ponytail: "used the spell" = finished within 1.5x par (par is the cheapest path with the new spell); track the keys used if that proves too loose
     B.limit = B.practice ? Math.ceil(B.lv.par * 1.5) : B.lv.par;
     B.hint = ''; B.note = B.practice ? T().practiceNote(spellKeys(B.spell)) : B.round ? '' : T().goalNote;
-    B.secs = roundSecs(B.lv.par, D_().pace, B.foe ? FIGHTS[B.foe.kind].time : 1);
+    if (B.mix) B.quirk = pickR(B.R, QUIRKS);
+    $('battle').dataset.quirk = B.quirk || '';
+    if (B.quirk && !B.round) B.note += ' ' + T().quirks[B.quirk];
+    else if (B.mix) B.note = T().quirks[B.quirk];
+    B.secs = roundSecs(B.lv.par, D_().pace, B.foe ? FIGHTS[B.foe.kind].time : B.quirk === 'haste' ? 0.75 : 1);
     B.end = Date.now() + B.secs * 1000;
     const lv = LV[B.spell];
     $('bKeys').innerHTML = [...lv.keys.filter(([k]) => k !== 'u'), ['u', LV.hjkl.keys.at(-1)[1]]].map(([k, d]) => `<span><kbd>${esc(k)}</kbd> ${esc(d)}</span>`).join('');
@@ -382,6 +391,7 @@ export function startGame() {
   function tickBattle() {
     if (calm()) { $('bTime').style.width = '100%'; $('bClock').textContent = '⏱ ∞'; return; }
     if (B.state !== 'fight') return;
+    if (B.quirk === 'bog' && B.run.vim.mode === 'insert') B.end -= 100;
     const left = Math.max(0, B.end - Date.now());
     $('bTime').style.width = (left / (B.secs * 1000)) * 100 + '%';
     $('bTime').parentElement.classList.toggle('low', left < B.secs * 250);
@@ -390,7 +400,7 @@ export function startGame() {
   }
   const calm = () => B.practice || B.daily;
   const lostNote = () => (B.foe ? T().lostRoam : T().lost);
-  function endBattle() { clearInterval(B.timer); clearInterval(B.replay); $('battle').hidden = true; B = null; }
+  function endBattle() { $('battle').dataset.quirk = ''; clearInterval(B.timer); clearInterval(B.replay); $('battle').hidden = true; B = null; }
   // losing to a roamer costs a heart, like fleeing from one
   const roamerLost = () => { endBattle(); hurt(); };
   function battleKey(k) {
@@ -404,7 +414,7 @@ export function startGame() {
     B.run.press(k);
     B.note = B.run.vim.msg;
     if (B.run.keys > B.lv.par && !calm()) { B.hp--; sfx('ouch'); hit('meIcon'); }
-    if (roundLeft() < before) { sfx('hit'); hit('foeIcon'); }
+    if (roundLeft() < before) { sfx('hit'); hit('foeIcon'); if (B.quirk === 'haste') B.end = Math.min(B.end + 1000, Date.now() + B.secs * 1000); }
     if (B.run.done) return roundWon();
     afterHit();
   }
@@ -509,7 +519,8 @@ export function startGame() {
   }
   function renderBattle() {
     const run = B.run, v = run.vim, goal = run.level.goal.split('\n');
-    $('bBuf').innerHTML = v.lines.map((l, r) => line(l, r, v, l !== goal[r] ? 'bad' : '', goal[r], 'extra')).join('');
+    const dark = r => (B.quirk === 'dark' && B.state === 'fight' && Math.abs(r - v.r) > 1 ? ' dark' : '');
+    $('bBuf').innerHTML = v.lines.map((l, r) => line(l, r, v, (l !== goal[r] ? 'bad' : '') + dark(r), goal[r], 'extra')).join('');
     $('bGoal').innerHTML = goal.map((l, r) => line(l, r, null, l === v.lines[r] ? 'ok' : '', v.lines[r], 'miss')).join('');
     const foe = B.state === 'pause' ? (B.total - B.round) / B.total : (B.total - B.round - 1 + roundLeft()) / B.total;
     $('foeHP').style.width = foe * 100 + '%';
@@ -580,7 +591,7 @@ export function startGame() {
         if (notInBattle()) return;
         const lv = arg && findSpell(arg);
         if (!lv) return err(T().trainArg);
-        if (S.best[lv.id] == null) return err(T().notBeaten(tx(MONSTERS[lv.id].name)));
+        if (S.best[lv.id] == null && !document.body.classList.contains('dev')) return err(T().notBeaten(tx(MONSTERS[lv.id].name)));
         return startBattle(lv.id, true);
       }
       case 'hint':
