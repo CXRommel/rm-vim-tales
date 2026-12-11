@@ -94,6 +94,11 @@
   .ln { padding-right:12px; min-height:1.5em; }
   .ln i { display:inline-block; width:3.2em; padding-right:1em; text-align:right; color:var(--dim); font-style:normal; border-left:3px solid transparent; }
   .ln.bad i { border-left-color:var(--bad); } .ln.ok { color:var(--acc); }
+  .ln.dark { opacity:.08; }
+  #battle[data-quirk=fog] #bGoal { animation:fog 4s infinite; }
+  @keyframes fog { 0%, 25% { filter:none; } 40%, 90% { filter:blur(7px); } }
+  #battle[data-quirk=tide] .pane:first-child { animation:tide 10s infinite; }
+  @keyframes tide { 0%, 49.9% { order:0; } 50%, 100% { order:1; } }
   .miss { color:var(--bg); background:var(--gem); font-weight:bold; } .extra { color:var(--bad); text-decoration:line-through; }
   .sel { background:var(--vis); color:var(--bg); } .cur { background:var(--acc); color:var(--bg); } .cur.ins { background:none; color:inherit; box-shadow:inset 2px 0 var(--ins); }
   .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
