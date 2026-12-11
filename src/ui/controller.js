@@ -15,6 +15,7 @@ export function startGame() {
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
   const COMBO_CRIT = 3, REPLAY_MS = 250;
+  const CHASE = 3; // roamers this many steps away hunt the hero
   // gold buys help mid-battle (timed fights only): a potion heals half your HP, an hourglass adds HOURGLASS_S seconds
   const POTION_GOLD = 20, HOURGLASS_GOLD = 10, HOURGLASS_S = 5;
   // each chapter's gate monsters fight with a twist (by chapter index; the tower mixes them per round, the boss has none):
@@ -100,6 +101,7 @@ export function startGame() {
   function loadWorld() {
     if (S.lines && shape(S.lines) !== shape(CH().map)) { S.lines = null; S.pos = null; S.spawn = null; }
     world = new World(CH(), S.lines);
+    world.chase = S.ch ? CHASE : 0; // from chapter II on, once counts and leaps can outrun them
     for (const m of world.roamers) if (m.key && S.taken.includes(takenId(m.key))) delete m.key;
     CH().levels.forEach((id, i) => { const p = S.best[id] != null && world.find(String.fromCharCode(65 + i)); if (p) world.set(p.r, p.c, ' '); });
     syncChests();

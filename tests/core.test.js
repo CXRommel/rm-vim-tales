@@ -107,6 +107,18 @@ for (const k of 'ia') assert.equal(new World(CHAPTERS[0]).key(k, upTo('hjkl')).l
 }
 assert.deepEqual([...Array(10).keys()].map(replayBonus), [3, 2, 2, 2, 1, 1, 1, 1, 1, 0], '★★★ replay bonus drops 20% a time');
 assert.deepEqual(new World({ map: ['#####', '#@ K#', '#####'] }).roamers, [{ r: 1, c: 3, dr: 0, dc: 1, key: '1,3' }], 'K is a roamer carrying a key');
+{ // chasers: within w.chase steps a roamer walks toward the hero, farther away it patrols; a multi-step motion outruns it
+  const map = ['##########', '#@       #', '#        #', '#    M   #', '##########'], L = upTo('counts');
+  const patrol = new World({ map });
+  patrol.key('j', L);
+  assert.deepEqual([patrol.roamers[0].r, patrol.roamers[0].c], [3, 6], 'chase off: the roamer keeps patrolling');
+  const w = new World({ map: ['########', '#@  M  #', '#      #', '########'] }); w.chase = 3;
+  w.key('l', L); // hero (1,2), 2 steps away: the roamer comes toward the hero instead of patrolling away
+  assert.deepEqual([w.roamers[0].r, w.roamers[0].c], [1, 3], 'in range the roamer steps toward the hero');
+  w.key('j', L); // hero (2,2): it follows on the row axis first
+  assert.deepEqual([w.roamers[0].r, w.roamers[0].c], [2, 3], 'it keeps following');
+  assert.equal(w.key('l', L).foe, w.roamers[0], 'walking into it starts the fight');
+}
 console.log('ok: generated rounds, treasure ledger');
 
 // story maps: equal widths, every level has sage+monster, monsters gate the path in order
