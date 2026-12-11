@@ -18,7 +18,7 @@ export type Tx = [en: string, es: string];
 // a story line: [sprite, speaker, text]. sprite 'hero' speaks with the player's name, '' is the narrator
 export type Line = [spr: string, who: Tx | '', text: Tx];
 // act: what a village caravan member opens after talking
-export interface Person { spr: string; name: Tx; say: Tx[]; act?: 'shop' | 'dojo' | 'chest' }
+export interface Person { spr: string; name: Tx; say: Tx[]; act?: 'shop' | 'dojo' | 'chest' | 'marks' }
 // a page of Textoria's history: collected once per save, read back with :lore (later: trivia, weapon unlocks)
 export interface Lore { spr: string; name: Tx; title: Tx; fact: Tx }
 export interface Chapter {
@@ -352,9 +352,10 @@ const CHAPTERS: Chapter[] = [
       { spr: 'girl', name: ['Girl', 'Niña'], say: [
         ['The boar near the barn charges back and forth. Dash past in one go and it can\'t react!', 'El jabalí del granero va y viene. ¡Pasa de un solo salto y no podrá reaccionar!'],
       ] },
-      { spr: 'ferry', name: ['Ferryman', 'Barquero'], say: [
+      { spr: 'ferry', name: ['Ferryman', 'Barquero'], act: 'marks', say: [
         ['My boat sank in the curse. Islands everywhere and nothing to row with.', 'Mi barca se hundió con la maldición. Islas por todas partes y nada con qué remar.'],
         ['Remember: ; repeats your last find. Island to island to island.', 'Recuerda: ; repite tu última búsqueda. De isla en isla en isla.'],
+        ['But my anchor survived! Drop it with m and a letter: ma. Wherever you wander, \'a pulls you right back. Take it!', '¡Pero mi ancla sobrevivió! Suéltala con m y una letra: ma. Vayas donde vayas, \'a te devuelve ahí. ¡Llévatela!'],
       ] },
     ],
     lore: [

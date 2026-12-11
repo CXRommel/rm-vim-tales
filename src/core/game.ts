@@ -33,7 +33,7 @@ const DIRS: Record<string, [number, number]> = { h: [0, -1], j: [1, 0], k: [-1, 
 
 // one key on the map → what happened
 export interface MapEvent {
-  picked: string[]; wait?: boolean; locked?: SpellId | 'unknown' | 'battle';
+  picked: string[]; wait?: boolean; locked?: SpellId | 'unknown' | 'battle' | 'marks';
   bump?: Pos & { t: string | undefined }; blocked?: boolean; foe?: Roamer; exit?: boolean; face?: number; looted?: boolean;
 }
 // key: "r,c" where a K roamer started, it drops a key when beaten
@@ -42,6 +42,7 @@ export interface Roamer extends Pos { dr: number; dc: number; key?: string }
 class World {
   roamers: Roamer[] = [];
   start!: Pos;
+  swallow = false; // a locked m / ' also eats its letter, so ma doesn't read the a as append
   nav: Vim;
   npcAt: Record<string, number> = {};
   loreAt: Record<string, number> = {};
@@ -71,11 +72,16 @@ class World {
   find(t: string): Pos | undefined { for (let r = 0; r < this.lines.length; r++) { const c = this.lines[r].indexOf(t); if (c >= 0) return { r, c }; } }
 
   key(k: string, learned: Learned): MapEvent {
-    const v = this.nav, cmd = v.pending + k, ev: MapEvent = { picked: [] };
-    if (k === '<Esc>') { v.pending = ''; return ev; }
+    const v = this.nav, ev: MapEvent = { picked: [] };
+    if (k === '<Esc>') { v.pending = ''; this.swallow = false; return ev; }
+    if (this.swallow) { this.swallow = false; ev.locked = 'marks'; return ev; }
+    // marks are a map ability (learned flag 'marks'); 'a would land on the wall at the line start, so on the map it acts like `a
+    if (k === "'" && !v.pending) k = '`';
+    const cmd = v.pending + k, mark = /^[m`]/.test(cmd);
+    if (mark && !learned.has('marks')) { v.pending = ''; this.swallow = true; ev.locked = 'marks'; return ev; }
     const need = needs(cmd);
     const onMap = (s: SpellId) => MOVE_SPELLS.includes(s) || (s === 'around' && k === '%');
-    const lock = !need.length && !/^[1-9]\d*$/.test(cmd) ? 'unknown'
+    const lock = mark ? null : !need.length && !/^[1-9]\d*$/.test(cmd) ? 'unknown'
       : need.find(s => !onMap(s)) || /^[iau]$/.test(cmd) ? 'battle' : need.find(s => !learned.has(s));
     if (lock) { v.pending = ''; ev.locked = lock; return ev; }
     const walk = cmd.match(/^([1-9]\d*)?([hjkl])$/);
