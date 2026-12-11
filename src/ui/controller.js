@@ -15,6 +15,9 @@ export function startGame() {
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
   const COMBO_CRIT = 3, REPLAY_MS = 250;
+  // daily golf: puzzle number 1 is 2026-12-10; the day is the local calendar day
+  const DAILY_ROUNDS = 3, DAILY_EPOCH = Date.UTC(2026, 11, 10) / 864e5;
+  const today = () => { const d = new Date(); return Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5); };
   const DIFF = { easy: { hearts: 5, hp: 50, pace: 4 }, normal: { hearts: 3, hp: 30, pace: 2.5 }, hard: { hearts: 1, hp: 15, pace: 1.5 } };
 
   // every sprite becomes a CSS class once (.s-rat), so map tiles stay tiny <i> tags
@@ -340,23 +343,27 @@ export function startGame() {
   const sageOf = id => { const ch = CHAPTERS.find(c => c.levels.includes(id)); return ch.sages[ch.levels.indexOf(id)]; };
   // id: a gate monster's spell; foe: { roamer, kind } for a roaming monster (each round a random learned spell)
   // practice: one generated round against the sage, no clock and no damage, passed within PRACTICE × par keys
-  function startBattle(id, training, foe = null, practice = false) {
+  // daily: Vim golf seeded by the date (DAILY_ROUNDS rounds of learned spells), no clock and no damage, best keys kept per day
+  function startBattle(id, training, foe = null, practice = false, daily = null) {
     clearInterval(B?.timer);
-    const m = foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
-    B = { id, training, foe, practice, R: rng(Date.now() | 0), round: 0, total: practice ? 1 : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
+    const m = daily ? { spr: 'sensei', name: T().dailyFoe } : foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
+    B = { id, training, foe, practice, daily, R: rng(daily ? daily.day : Date.now() | 0), round: 0,
+      total: practice ? 1 : daily ? DAILY_ROUNDS : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
       hp: D_().hp, keys: 0, par: 0, combo: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
     $('foeIcon').className = 'sprite'; $('foeIcon').innerHTML = img(m.spr);
     $('meIcon').innerHTML = img('hero');
     $('foeName').textContent = tx(m.name);
     $('meName').textContent = `${S.name.toUpperCase()}  ${S.lang === 'es' ? 'NV' : 'LV'} ${level()}`;
-    $('bHelp').textContent = practice ? T().practiceHelp : T().battleHelp;
+    $('bHelp').textContent = practice ? T().practiceHelp : daily ? T().dailyHelp : T().battleHelp;
     $('battle').hidden = false;
     music(id === 'boss' && !foe ? 'boss' : 'battle');
     newRound();
   }
   function newRound() {
-    B.spell = B.foe ? pickR(B.R, [...learnedSet()].filter(id => id !== 'boss')) : B.id;
-    B.lv = makeRound(B.spell, B.R, B.foe || B.practice ? 1 + B.round : B.round, learnedSet());
+    B.spell = B.foe || B.daily ? pickR(B.R, [...learnedSet()].filter(id => id !== 'boss')) : B.id;
+    if (B.daily) useText(null); // the daily is cut from the built-in text, so a day's puzzle doesn't depend on the save's download
+    B.lv = makeRound(B.spell, B.R, B.foe || B.practice || B.daily ? 1 + B.round : B.round, learnedSet());
+    if (B.daily) useText(S.text?.lines, S.text?.kind === 'code');
     B.run = new Run(B.lv);
     B.d0 = lev(B.lv.start, B.lv.goal) || 1;
     // ponytail: "used the spell" = finished within 1.5x par (par is the cheapest path with the new spell); track the keys used if that proves too loose
@@ -373,7 +380,7 @@ export function startGame() {
   function hit(id) { const el = $(id); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
   // the clock only runs while fighting; at zero the monster wins
   function tickBattle() {
-    if (B.practice) { $('bTime').style.width = '100%'; $('bClock').textContent = '⏱ ∞'; return; }
+    if (calm()) { $('bTime').style.width = '100%'; $('bClock').textContent = '⏱ ∞'; return; }
     if (B.state !== 'fight') return;
     const left = Math.max(0, B.end - Date.now());
     $('bTime').style.width = (left / (B.secs * 1000)) * 100 + '%';
@@ -381,6 +388,7 @@ export function startGame() {
     $('bClock').textContent = `⏱ ${Math.ceil(left / 1000)}s`;
     if (!left) { sfx('lose'); B.state = 'lost'; B.note = T().timeUp + ' ' + lostNote(); renderBattle(); }
   }
+  const calm = () => B.practice || B.daily;
   const lostNote = () => (B.foe ? T().lostRoam : T().lost);
   function endBattle() { clearInterval(B.timer); clearInterval(B.replay); $('battle').hidden = true; B = null; }
   // losing to a roamer costs a heart, like fleeing from one
@@ -389,13 +397,13 @@ export function startGame() {
     if (B.state === 'lost') { if (k === '<CR>') B.foe ? roamerLost() : startBattle(B.id, B.training); return; }
     if (B.state === 'replay') { if (k === '<CR>' || k === '<Esc>') endReplay(); return; }
     if (B.state !== 'fight') return;
-    if (k.startsWith('Arrow')) { if (!B.practice) B.hp -= 3; B.note = T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
+    if (k.startsWith('Arrow')) { if (!calm()) B.hp -= 3; B.note = T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
     const miss = locked(B.run.vim, k, unlocked());
     if (miss) { B.run.vim.pending = ''; B.note = T().notLearnedB(LV[miss].title); return renderBattle(); }
     const before = roundLeft();
     B.run.press(k);
     B.note = B.run.vim.msg;
-    if (B.run.keys > B.lv.par && !B.practice) { B.hp--; sfx('ouch'); hit('meIcon'); }
+    if (B.run.keys > B.lv.par && !calm()) { B.hp--; sfx('ouch'); hit('meIcon'); }
     if (roundLeft() < before) { sfx('hit'); hit('foeIcon'); }
     if (B.run.done) return roundWon();
     afterHit();
@@ -417,6 +425,7 @@ export function startGame() {
     const crit = B.combo >= COMBO_CRIT && n + 1 < B.total;
     sfx(n >= B.total ? 'win' : crit ? 'crit' : 'round');
     if (crit) hit('foeIcon');
+    B.daily?.marks.push(stars(B.lv, B.run.keys));
     B.keys += B.run.keys; B.par += B.lv.par; B.round += crit ? 2 : 1;
     B.state = 'pause';
     B.note = B.round >= B.total ? T().finalBlow : T().cleared(n, perfect) + (B.combo > 1 ? ' ' + T().combo(B.combo) : '') + (crit ? ' ' + T().crit : '');
@@ -443,6 +452,14 @@ export function startGame() {
     clearInterval(B.replay); nextRound();
   }
   function winBattle() {
+    if (B.daily) {
+      const { day, marks } = B.daily, { keys, par } = B, s = stars({ par }, keys), best = S.daily?.day === day ? Math.min(S.daily.best, keys) : keys;
+      const st = '★'.repeat(s) + '☆'.repeat(3 - s), share = `vim-tales #${day - DAILY_EPOCH + 1} ⌨️ ${keys}/${par} ${st} ${marks.map(m => '🟥🟨🟩'[m - 1]).join('')}`;
+      S.daily = { day, best }; endBattle(); save(); draw();
+      navigator.clipboard?.writeText(share).catch(() => {});
+      // the share line's emoji aren't in the pixel font, so the dialog only says it was copied
+      return say([[tx(T().dailyFoe), T().dailyDone(st, keys, par, best), 'sensei']], draw);
+    }
     if (B.foe) {
       const gold = 5 * B.total, name = tx(ROAMERS[CH().roamer]), { roamer } = B.foe;
       world.roamers = world.roamers.filter(r => r !== roamer);
@@ -502,7 +519,7 @@ export function startGame() {
     $('bMode').textContent = v.mode === 'insert' ? T().insert : v.mode === 'vline' ? 'VISUAL LINE' : v.mode.toUpperCase();
     $('bMode').className = 'mode ' + v.mode;
     $('bPending').textContent = v.pending;
-    $('bCount').textContent = (B.practice ? T().keysMax : T().keysPar)(run.keys, B.limit) + (run.keys > B.limit ? (B.practice ? T().overLimit : T().overPar) : '');
+    $('bCount').textContent = (B.practice ? T().keysMax : T().keysPar)(run.keys, B.limit) + (run.keys > B.limit && !B.daily ? (B.practice ? T().overLimit : T().overPar) : '');
     $('bNote').textContent = nm(B.note || '');
     $('bHint').textContent = B.hint ? T().whisper(B.hint) : '';
   }
@@ -568,6 +585,7 @@ export function startGame() {
       }
       case 'hint':
         if (!B || B.state !== 'fight') return err(T().hintOnly);
+        if (B.daily) return err(T().dailyNoHint);
         if (!B.practice) B.hp -= 5;
         B.hint = B.lv.solution; return afterHit();
       case 'e!': case 'e':
@@ -595,6 +613,7 @@ export function startGame() {
         return teach(lv.id);
       }
       case 'dojo': return notInBattle() || startDojo();
+      case 'daily': case 'golf': return notInBattle() || startBattle(null, false, null, false, { day: today(), marks: [] });
       case 'travel': case 'tr': return notInBattle() || openBooth('travel');
       case 'lessons': case 'index': case 'ls': return notInBattle() || openIndex();
       case 'menu': return notInBattle() || showMenu();
