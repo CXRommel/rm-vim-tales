@@ -127,6 +127,10 @@
     background-size:90px 110px, 130px 90px, 70px 130px, 110px 70px; background-position:0 0, 40px 60px, 20px 30px, 60px 10px;
     animation:confetti 7s linear infinite; }
   @keyframes confetti { to { background-position:0 110px, 40px 150px, 20px 160px, 60px 80px; } }
+  /* charm towns: ~ flips the town to night; lit lamps and the hero keep their light */
+  #map.night .t:not(.lit):not(:has(.hero)) { filter:brightness(.55) saturate(.75) hue-rotate(15deg); }
+  #map .t.lit .spr { filter:drop-shadow(0 0 calc(var(--t) * .3) #ffec27); }
+  .t.sunk::after { content:''; position:absolute; inset:30% 22%; border-radius:45%; background:#0b1f3a88; }
   @media (prefers-reduced-motion:reduce) { .fest::before, .balloon .spr, .fountain .spr { animation:none; } }
   .idx { width:min(980px, 100%); display:grid; grid-template-columns:minmax(200px, 280px) 1fr; max-height:calc(100vh - 80px); overflow:hidden; }
   .idx-list { overflow:auto; padding:12px 8px; border-right:2px solid #ffffff33; font:10px/2 var(--pixel); }

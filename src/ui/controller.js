@@ -88,7 +88,8 @@ export function startGame() {
     try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch {}
   }
   // a save made before a map update keeps the old layout: reload the map, keep beaten gates open
-  const shape = rows => rows.map(r => r.replace(/[$_♥%+|A-E@MW]/g, ' ').replaceAll(HIDDEN, ':')).join('\n');
+  // a charm town's rewritable tiles (World.cast) don't count as a layout change either
+  const shape = (rows, town) => rows.map(r => r.replace(town ? /[$_♥%+|A-E@MW .,0*~FTsSnN]/g : /[$_♥%+|A-E@MW]/g, ' ').replaceAll(HIDDEN, ':')).join('\n');
   // the treasure ledger: S.opened holds the id of every chest taken this save, so no chest ever refills
   const chestId = i => `${S.village ? 'v' : ''}${S.ch + 1}.$${i + 1}`;
   function syncChests() {
@@ -102,7 +103,7 @@ export function startGame() {
   const loreId = (ch, i) => `${ch + 1}.L${i + 1}`;
   const chestsOpened = () => world.chests.filter((_, i) => S.opened.includes(chestId(i))).length;
   function loadWorld() {
-    if (S.lines && shape(S.lines) !== shape(CH().map)) { S.lines = null; S.pos = null; S.spawn = null; }
+    if (S.lines && shape(S.lines, CH().charms) !== shape(CH().map, CH().charms)) { S.lines = null; S.pos = null; S.spawn = null; }
     world = new World(CH(), S.lines);
     world.chase = S.ch ? CHASE : 0; // from chapter II on, once counts and leaps can outrun them
     for (const m of world.roamers) if (m.key && S.taken.includes(takenId(m.key))) delete m.key;
@@ -163,11 +164,19 @@ export function startGame() {
     if (t === '.') return [rowsAround(r, c).includes('~') ? 'g-isle' : 'g-path' + (v & 1), ''];
     if (t === 'H') return [floor, img(HOUSES[houseKind(r, c)])];
     if (t === 'h') return [floor, withKey('house', !S.taken.includes(takenId(r + ',' + c)))];
+    // a planted bed (charm towns) is flowers, any other * is a bush
+    if (t === '*' && world.beds.some(p => p.r === r && p.c === c)) return [floor, img('flowers')];
     if (OBJ[t]) return [floor + (t === '>' ? ' portal' : ''), img(OBJ[t])];
     if (t === '&') return [floor, img(ch.npcs[world.npcAt[r + ',' + c]].spr)];
     // a lore keeper you haven't heard yet shows a bouncing "?"
     if (t === 'L') { const i = world.loreAt[r + ',' + c]; return [floor, img(ch.lore[i].spr) + (S.lore.includes(loreId(S.ch, i)) ? '' : '<b class="talk">?</b>')]; }
     if (t === 'F') return [floor + ' fountain', img('fountain')];
+    // charm town tiles: beds, the dry fountain, river stones asleep (s) and awake (S), lamps dark (n) and lit (N)
+    if (t === ',') return [floor, img('bed')];
+    if (t === '0') return [floor, img('fountainDry')];
+    if (t === 's') return ['water g-water sunk', ''];
+    if (t === 'S') return ['g-stone', ''];
+    if (t === 'n' || t === 'N') return [floor + (t === 'N' ? ' lit' : ''), img(t === 'N' ? 'lampLit' : 'lamp')];
     if (t === 'Y') return [floor + ' balloon', img('balloons')];
     // a sage you haven't talked to yet shows a bouncing "!" over their head
     if (t >= 'a' && t <= 'e') { const i = t.charCodeAt(0) - 97; return [floor, img(ch.sages[i].spr) + (S.learned.includes(ch.levels[i]) ? '' : '<b class="talk">!</b>')]; }
@@ -209,6 +218,7 @@ export function startGame() {
     if (wear !== dressedAs) { dressedAs = wear; heroCss.textContent = `.s-hero{background-image:url("${outfit(Object.values(S.wear))}")}`; }
     $('view').parentElement.classList.toggle('fest', !!S.village);
     const map = $('map');
+    map.classList.toggle('night', world.night);
     map.style.setProperty('--floor', ch.ground.ramp[1]);
     map.style.gridTemplateColumns = `auto repeat(${rows[0].length}, var(--t))`;
     map.innerHTML = h;
@@ -246,12 +256,18 @@ export function startGame() {
     else if (ev.locked) note(T().notLearned(LV[ev.locked].title));
     if (ev.face) face = ev.face;
     if (ev.blocked) note(T().cantLand);
+    if (ev.charm) {
+      syncChests(); // u can rewind to before a chest was opened: it stays opened
+      sfx(ev.charm === 'wish' ? 'learn' : /^(ink|rune|thirsty|nothing|oldest)$/.test(ev.charm) ? 'hurt' : 'key');
+      note(ev.charm === 'wish' ? T().wish(world.wishes().filter(Boolean).length) : T().charm[ev.charm]);
+    }
     for (const t of ev.picked) {
       if (t === '$') { sfx('gold'); S.gold += 10; note(T().gold); syncChests(); }
       if (t === '♥') { sfx('heart'); S.hearts = Math.min(MAX_HEARTS, S.hearts + 1); note(T().heal); }
       if (t === '+') { sfx('key'); S.keys++; note(T().keyFound); }
     }
     if (ev.looted) note(T().looted);
+    if (ev.picked.includes('$') && world.charms && world.wishes()[2]) note(T().wish(world.wishes().filter(Boolean).length));
     if (ev.foe) { save(); draw(); return encounter(ev.foe); }
     if (ev.exit) {
       const left = world.chests.length - chestsOpened();
@@ -298,6 +314,7 @@ export function startGame() {
       save(); draw();
       return say([person(p, `${tx(p.title)}: ${tx(p.fact)}`), ...(fresh ? [[T().lorePage, T().loreGot(tx(p.title), S.lore.length, LORE_N), 'keeper']] : [])]);
     }
+    if (t === '>') return note(T().sealed(world.wishes().filter(w => !w).length));
     if (t === '|') {
       if (!S.keys) return note(T().locked);
       sfx('door'); S.keys--; world.set(r, c, ' '); note(T().doorOpen);
@@ -575,7 +592,7 @@ export function startGame() {
   }
   const findSpell = a => LEVELS.find(l => l.id === a || LV[l.id].title.toLowerCase().includes(a.toLowerCase()) || l.keys.some(([k]) => k.split(' ').includes(a)));
   function quest() {
-    if (S.village) return say([[tx(CH().name), T().qVillage(!!world.find('>')), 'hero']]);
+    if (S.village) return say([[tx(CH().name), world.charms && !world.granted() ? T().qWishes(world.wishes()) : T().qVillage(!!world.find('>')), 'hero']]);
     const ch = CH(), gate = i => world.find(String.fromCharCode(65 + i));
     let next = null;
     ch.levels.forEach((id, i) => {

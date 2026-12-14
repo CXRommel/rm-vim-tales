@@ -25,7 +25,11 @@ const upTo = (id: SpellId) => new Set(['hjkl', ...LEVELS.slice(0, LEVELS.findInd
 // The map is a read-only vim buffer. Grass, path and water are "blank" so w/b/e leap over them;
 // stepping-stones (=) are words. Walking (hjkl) goes tile by tile, every other motion is a leap.
 // _ is an opened chest: walkable, blank like grass. Bracket pillars ( ) [ ] { } are walkable words that % leaps between
-const WALK = ' .o=$♥+>_()[]{}';
+// charm towns only: , empty flower bed  0 dry fountain  S raised stone bridge (walkable); s sunk stone, n/N lamp (blocked)
+const WALK = ' .o=$♥+>_()[]{},0S';
+// charm towns: the map is modifiable. r{c} rewrites the tile under the hero (only these tiles listen), ~ flips the case of
+// the town's runes (s/n sleep by day, S/N wake at night), . repeats the last charm, u rewinds one
+const INK = ' .,0*~FT', RUNES = '*~. T';
 // a map's ':' becomes this hidden wall: drawn as wall, but blank for gg / G (they land on a line's first non-blank tile)
 export const HIDDEN = '\u00a0';
 const mapCls = (ch: string | undefined) => (ch !== undefined && ' .o~_'.includes(ch) ? 0 : ch === '=' ? 1 : 2);
@@ -34,7 +38,7 @@ const DIRS: Record<string, [number, number]> = { h: [0, -1], j: [1, 0], k: [-1, 
 // one key on the map → what happened
 export interface MapEvent {
   picked: string[]; wait?: boolean; locked?: SpellId | 'unknown' | 'battle' | 'marks';
-  bump?: Pos & { t: string | undefined }; blocked?: boolean; foe?: Roamer; exit?: boolean; face?: number; looted?: boolean;
+  bump?: Pos & { t: string | undefined }; blocked?: boolean; foe?: Roamer; exit?: boolean; face?: number; looted?: boolean; charm?: string;
 }
 // key: "r,c" where a K roamer started, it drops a key when beaten
 export interface Roamer extends Pos { dr: number; dc: number; key?: string }
@@ -49,12 +53,20 @@ class World {
   loreAt: Record<string, number> = {};
   // every $ of the chapter map in reading order: chest n has the save id "<chapter>.$<n+1>"
   chests: Pos[] = [];
-  constructor(chapter: { map: string[] }, saved?: string[] | null) {
+  charms: boolean;
+  beds: Pos[] = [];
+  founts: Pos[] = [];
+  undo: string[][] = [];
+  last = '';
+  constructor(chapter: { map: string[]; charms?: boolean }, saved?: string[] | null) {
+    this.charms = !!chapter.charms;
     chapter.map.forEach((row, r) => [...row].forEach((t, c) => {
       if (t === 'M' || t === 'W') this.roamers.push({ r, c, dr: t === 'W' ? 1 : 0, dc: t === 'M' ? 1 : 0 });
       if (t === 'K') this.roamers.push({ r, c, dr: 0, dc: 1, key: r + ',' + c });
       if (t === '@') this.start = { r, c };
       if (t === '$') this.chests.push({ r, c });
+      if (t === ',') this.beds.push({ r, c });
+      if (t === '0') this.founts.push({ r, c });
     }));
     const lines = saved || chapter.map.map(row => row.replace(/[MWK@]/g, ' ').replaceAll(':', HIDDEN));
     this.nav = new Vim(lines.join('\n'), true, mapCls);
@@ -68,13 +80,51 @@ class World {
   get c() { return this.nav.c; }
   at(r: number, c: number): string | undefined { return this.lines[r]?.[c]; }
   set(r: number, c: number, t: string) { const l = this.lines[r]; this.lines[r] = l.slice(0, c) + t + l.slice(c + 1); }
-  walkable(r: number, c: number) { const t = this.at(r, c); return t !== undefined && WALK.includes(t); }
+  walkable(r: number, c: number) { const t = this.at(r, c); return t !== undefined && WALK.includes(t) && !(t === '>' && this.charms && !this.granted()); }
+  get night() { return this.lines.some(l => /[SN]/.test(l)); }
+  // the three wishes: fountain refilled, every bed in flower, every chest opened. All three unseal the gate
+  wishes() {
+    const all = (ps: Pos[], t: string) => ps.every(p => this.at(p.r, p.c) === t);
+    return [all(this.founts, 'F'), all(this.beds, '*'), this.chests.every(p => this.at(p.r, p.c) !== '$')];
+  }
+  granted() { return this.wishes().every(Boolean); }
+  // a town charm: r{c} or ~. Returns what happened, for the controller's note
+  cast(cmd: string): string {
+    const { r, c } = this, t = this.at(r, c)!, before = this.wishes().filter(Boolean).length;
+    let next: string[];
+    if (cmd === '~') next = this.lines.map(l => l.replace(/[snSN]/g, x => (x === 'S' || x === 'N' ? x.toLowerCase() : x.toUpperCase())));
+    else {
+      const ch = cmd[1], fount = this.founts.some(p => p.r === r && p.c === c);
+      if (!INK.includes(t)) return 'ink';
+      if (!RUNES.includes(ch)) return 'rune';
+      if (fount && ch !== '~') return 'thirsty';
+      next = [...this.lines];
+      next[r] = next[r].slice(0, c) + (fount ? 'F' : ch) + next[r].slice(c + 1);
+    }
+    this.undo.push([...this.lines]);
+    this.lines.splice(0, this.lines.length, ...next);
+    this.last = cmd;
+    return this.wishes().filter(Boolean).length > before ? 'wish' : cmd === '~' ? (this.night ? 'night' : 'day') : 'r';
+  }
+  charm(k: string, learned: Learned, ev: MapEvent): boolean {
+    const v = this.nav;
+    if (v.pending === 'r') { v.pending = ''; ev.charm = this.cast('r' + k); return true; }
+    if (v.pending || !'r~.u'.includes(k)) return false;
+    const need: SpellId = k === '.' ? 'dot' : 'replace';
+    if (k !== 'u' && !learned.has(need)) { ev.locked = need; return true; }
+    if (k === 'r') { v.pending = 'r'; ev.wait = true; }
+    else if (k === '~') ev.charm = this.cast('~');
+    else if (k === '.') ev.charm = this.last ? this.cast(this.last) : 'nothing';
+    else { const old = this.undo.pop(); if (old) this.lines.splice(0, this.lines.length, ...old); ev.charm = old ? 'undo' : 'oldest'; }
+    return true;
+  }
   place(r: number, c: number) { Object.assign(this.nav, { r, c, want: c, pending: '' }); }
   find(t: string): Pos | undefined { for (let r = 0; r < this.lines.length; r++) { const c = this.lines[r].indexOf(t); if (c >= 0) return { r, c }; } }
 
   key(k: string, learned: Learned): MapEvent {
     const v = this.nav, ev: MapEvent = { picked: [] };
     if (k === '<Esc>') { v.pending = ''; this.swallow = false; return ev; }
+    if (this.charms && this.charm(k, learned, ev)) return ev;
     if (this.swallow) { this.swallow = false; ev.locked = 'marks'; return ev; }
     // marks are a map ability (learned flag 'marks'); 'a would land on the wall at the line start, so on the map it acts like `a
     if (k === "'" && !v.pending) k = '`';

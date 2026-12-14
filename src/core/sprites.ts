@@ -210,6 +210,20 @@ const ART: Record<string, string[]> = {
     '', '.......cc', '......c77c', '.......cc', '.......ss', '......cccc', '.....c7cc7c', '..rrrrrrrrrrrr', '.rssssssssssssr',
     '.rccc7cccc7cccr', '.rcc7ccccc7cccr', '.rssssssssssssr', '..rrrrrrrrrrrr', '...oooooooooo',
   ],
+  // ---------- charm town (Runewick) ----------
+  fountainDry: [
+    '', '', '', '', '', '', '', '..rrrrrrrrrrrr', '.rssssssssssssr', '.rzzzpzzzzpzzzr', '.rzpzzzzzzzpzzr', '.rssssssssssssr',
+    '..rrrrrrrrrrrr', '...oooooooooo',
+  ],
+  bed: ['', '', '', '', '', '', '', '', '..llllllllllll', '.lmkmkmkmkmkmkl', '.lkmkmkmkmkmkml', '.lmkmkmkmkmkmkl', '..llllllllllll'],
+  flowers: [
+    '', '', '', '...8.....a....e', '..878...a7a..e7e', '...8.....a....e', '...i..j..i..j.i', '...i..i..i..i.i', '..llllllllllll',
+    '.lmjmkmjmkmjmkl', '.lkmkmkmkmkmkml', '.lmkmkmkmkmkmkl', '..llllllllllll',
+  ],
+  lamp: ['', '', '.....oooooo', '.....o5555o', '.....o5555o', '.....o5555o', '.....oooooo', '.......oo', '.......oo', '.......oo',
+    '.......oo', '.......oo', '.......oo', '......oooo', '.....oooooo'],
+  lampLit: ['', '', '.....oooooo', '.....oa77ao', '.....o9aa9o', '.....o9aa9o', '.....oooooo', '.......oo', '.......oo', '.......oo',
+    '.......oo', '.......oo', '.......oo', '......oooo', '.....oooooo'],
   balloons: [
     '..88.......cc', '.8788.....c7cc', '.8888..aa.cccc', '..88..a7aa.cc', '...0..aaaa.0', '....0..aa.0', '.....0.0.0',
     '......000', '.......0', '.......0', '......444', '.....44444',
