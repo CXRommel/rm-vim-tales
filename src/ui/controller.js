@@ -1,8 +1,8 @@
 // vim-tales game controller: drives the DOM rendered by the Solid components (menu, overworld, dialog, battle, : command line).
 // ponytail: imperative DOM updates by id; move state into Solid signals component by component.
-import { Run, LEVELS, stars, locked } from '../core/engine.ts';
+import { Run, LEVELS, stars, locked, tokens } from '../core/engine.ts';
 import { World, replayBonus, makeRound, useText, rng, pick as pickR, roundSecs, LV as LV_EN, ROUNDS, BOSS_ROUNDS, FIGHTS, HIDDEN } from '../core/game.ts';
-import { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING } from '../core/story.ts';
+import { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING, BOSS_PHASES } from '../core/story.ts';
 import { sprite, outfit, groundTiles, NAMES } from '../core/sprites.ts';
 import { CODE_LANGS, download } from '../core/text.ts';
 import { UI, LESSONS_ES, fingers } from './i18n.js';
@@ -14,6 +14,24 @@ export function startGame() {
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const MAX_HEARTS = 5, SAVE = 'rmvt-rpg';
   // pace: seconds on the battle clock per keystroke of par
+  const COMBO_CRIT = 3, REPLAY_MS = 250;
+  // New Game+ ("remix", after the ending): the journey again with spells, gold and costumes kept; half the clock,
+  // arrows lose the round, and S.best starts empty so stars rank each chapter anew (the first run's stars wait in S.remix.classic)
+  const REMIX_TIME = 0.5;
+  const CHASE = 3; // roamers this many steps away hunt the hero
+  // gold buys help mid-battle (timed fights only): a potion heals half your HP, an hourglass adds HOURGLASS_S seconds
+  const POTION_GOLD = 20, HOURGLASS_GOLD = 10, HOURGLASS_S = 5;
+  // each chapter's gate monsters fight with a twist (by chapter index; the tower mixes them per round, the boss has none):
+  // haste 3/4 clock but every hit buys a second, bog the clock runs double in insert mode, dark only lines near the cursor show,
+  // fog the goal blurs most of the time, tide the two panes keep swapping sides (fog and tide are CSS on #battle[data-quirk])
+  // Dr. Clicker's phase for a round (as makeRound picks them; -1 is the opening refactor), and from phase 1 on he clicks
+  // the cursor somewhere random every CLICK_EVERY[phase] seconds; each click adds CLICK_PAR keys to par and their time to the clock
+  const bossPhase = d => (d ? Math.min(BOSS_PHASES.length - 1, (d - 1) >> 1) : -1);
+  const CLICK_EVERY = [0, 10, 6], CLICK_PAR = 4;
+  const QUIRKS = ['haste', 'bog', 'dark', 'fog', 'tide'], CH_QUIRK = [null, 'haste', 'bog', 'dark', 'fog', 'tide', 'mix'];
+  // daily golf: puzzle number 1 is 2026-12-10; the day is the local calendar day
+  const DAILY_ROUNDS = 3, DAILY_EPOCH = Date.UTC(2026, 11, 10) / 864e5;
+  const today = () => { const d = new Date(); return Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5); };
   const DIFF = { easy: { hearts: 5, hp: 50, pace: 4 }, normal: { hearts: 3, hp: 30, pace: 2.5 }, hard: { hearts: 1, hp: 15, pace: 1.5 } };
 
   // every sprite becomes a CSS class once (.s-rat), so map tiles stay tiny <i> tags
@@ -62,15 +80,16 @@ export function startGame() {
   } });
   const learnedSet = () => new Set(['hjkl', ...S.learned]);
   // :dev unlocks every spell, so any command works without learning it first
-  const unlocked = () => (document.body.classList.contains('dev') ? new Set(LEVELS.map(l => l.id)) : learnedSet());
-  const level = () => 1 + Object.keys(S.best).length;
+  const unlocked = () => (document.body.classList.contains('dev') ? new Set([...LEVELS.map(l => l.id), 'marks']) : S.marks ? new Set([...learnedSet(), 'marks']) : learnedSet());
+  const level = () => 1 + Object.keys(S.remix?.classic || S.best).length; // the remix keeps the level the first run reached
   const spellKeys = id => LV[id].keys.map(k => k[0]).join(' ');
   function save() {
     S.lines = [...world.lines]; S.pos = { r: world.r, c: world.c };
     try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch {}
   }
   // a save made before a map update keeps the old layout: reload the map, keep beaten gates open
-  const shape = rows => rows.map(r => r.replace(/[$_♥%+|A-E@MW]/g, ' ').replaceAll(HIDDEN, ':')).join('\n');
+  // a charm town's rewritable tiles (World.cast) don't count as a layout change either
+  const shape = (rows, town) => rows.map(r => r.replace(town ? /[$_♥%+|A-E@MW .,0*~FTsSnN]/g : /[$_♥%+|A-E@MW]/g, ' ').replaceAll(HIDDEN, ':')).join('\n');
   // the treasure ledger: S.opened holds the id of every chest taken this save, so no chest ever refills
   const chestId = i => `${S.village ? 'v' : ''}${S.ch + 1}.$${i + 1}`;
   function syncChests() {
@@ -84,8 +103,9 @@ export function startGame() {
   const loreId = (ch, i) => `${ch + 1}.L${i + 1}`;
   const chestsOpened = () => world.chests.filter((_, i) => S.opened.includes(chestId(i))).length;
   function loadWorld() {
-    if (S.lines && shape(S.lines) !== shape(CH().map)) { S.lines = null; S.pos = null; S.spawn = null; }
+    if (S.lines && shape(S.lines, CH().charms) !== shape(CH().map, CH().charms)) { S.lines = null; S.pos = null; S.spawn = null; }
     world = new World(CH(), S.lines);
+    world.chase = S.ch ? CHASE : 0; // from chapter II on, once counts and leaps can outrun them
     for (const m of world.roamers) if (m.key && S.taken.includes(takenId(m.key))) delete m.key;
     CH().levels.forEach((id, i) => { const p = S.best[id] != null && world.find(String.fromCharCode(65 + i)); if (p) world.set(p.r, p.c, ' '); });
     syncChests();
@@ -144,11 +164,19 @@ export function startGame() {
     if (t === '.') return [rowsAround(r, c).includes('~') ? 'g-isle' : 'g-path' + (v & 1), ''];
     if (t === 'H') return [floor, img(HOUSES[houseKind(r, c)])];
     if (t === 'h') return [floor, withKey('house', !S.taken.includes(takenId(r + ',' + c)))];
+    // a planted bed (charm towns) is flowers, any other * is a bush
+    if (t === '*' && world.beds.some(p => p.r === r && p.c === c)) return [floor, img('flowers')];
     if (OBJ[t]) return [floor + (t === '>' ? ' portal' : ''), img(OBJ[t])];
     if (t === '&') return [floor, img(ch.npcs[world.npcAt[r + ',' + c]].spr)];
     // a lore keeper you haven't heard yet shows a bouncing "?"
     if (t === 'L') { const i = world.loreAt[r + ',' + c]; return [floor, img(ch.lore[i].spr) + (S.lore.includes(loreId(S.ch, i)) ? '' : '<b class="talk">?</b>')]; }
     if (t === 'F') return [floor + ' fountain', img('fountain')];
+    // charm town tiles: beds, the dry fountain, river stones asleep (s) and awake (S), lamps dark (n) and lit (N)
+    if (t === ',') return [floor, img('bed')];
+    if (t === '0') return [floor, img('fountainDry')];
+    if (t === 's') return ['water g-water sunk', ''];
+    if (t === 'S') return ['g-stone', ''];
+    if (t === 'n' || t === 'N') return [floor + (t === 'N' ? ' lit' : ''), img(t === 'N' ? 'lampLit' : 'lamp')];
     if (t === 'Y') return [floor + ' balloon', img('balloons')];
     // a sage you haven't talked to yet shows a bouncing "!" over their head
     if (t >= 'a' && t <= 'e') { const i = t.charCodeAt(0) - 97; return [floor, img(ch.sages[i].spr) + (S.learned.includes(ch.levels[i]) ? '' : '<b class="talk">!</b>')]; }
@@ -190,6 +218,7 @@ export function startGame() {
     if (wear !== dressedAs) { dressedAs = wear; heroCss.textContent = `.s-hero{background-image:url("${outfit(Object.values(S.wear))}")}`; }
     $('view').parentElement.classList.toggle('fest', !!S.village);
     const map = $('map');
+    map.classList.toggle('night', world.night);
     map.style.setProperty('--floor', ch.ground.ramp[1]);
     map.style.gridTemplateColumns = `auto repeat(${rows[0].length}, var(--t))`;
     map.innerHTML = h;
@@ -204,7 +233,7 @@ export function startGame() {
     $('chestsHud').innerHTML = `${img('chestOpen')} ${chestsOpened()}/${world.chests.length}`;
     $('keysHud').innerHTML = `${img('key')} ${S.keys}`;
     $('lv').textContent = `${S.name} · ${S.lang === 'es' ? 'NV' : 'LV'} ${level()}`;
-    $('stars').textContent = `★ ${Object.values(S.best).reduce((a, b) => a + b, 0)}/${LEVELS.length * 3}`;
+    $('stars').textContent = `${S.remix ? 'REMIX ' : ''}★ ${Object.values(S.best).reduce((a, b) => a + b, 0)}/${LEVELS.length * 3}`;
   }
 
   // standing on the exit with chests left: y leaves, any other key steps back to where you came from
@@ -223,15 +252,22 @@ export function startGame() {
     note('');
     if (ev.locked === 'unknown') note(S.ch ? T().nothing : T().nothingWalk);
     else if (ev.locked === 'battle') note(T().battleOnly);
+    else if (ev.locked === 'marks') note(T().marksLocked);
     else if (ev.locked) note(T().notLearned(LV[ev.locked].title));
     if (ev.face) face = ev.face;
     if (ev.blocked) note(T().cantLand);
+    if (ev.charm) {
+      syncChests(); // u can rewind to before a chest was opened: it stays opened
+      sfx(ev.charm === 'wish' ? 'learn' : /^(ink|rune|thirsty|nothing|oldest)$/.test(ev.charm) ? 'hurt' : 'key');
+      note(ev.charm === 'wish' ? T().wish(world.wishes().filter(Boolean).length) : T().charm[ev.charm]);
+    }
     for (const t of ev.picked) {
       if (t === '$') { sfx('gold'); S.gold += 10; note(T().gold); syncChests(); }
       if (t === '♥') { sfx('heart'); S.hearts = Math.min(MAX_HEARTS, S.hearts + 1); note(T().heal); }
       if (t === '+') { sfx('key'); S.keys++; note(T().keyFound); }
     }
     if (ev.looted) note(T().looted);
+    if (ev.picked.includes('$') && world.charms && world.wishes()[2]) note(T().wish(world.wishes().filter(Boolean).length));
     if (ev.foe) { save(); draw(); return encounter(ev.foe); }
     if (ev.exit) {
       const left = world.chests.length - chestsOpened();
@@ -278,6 +314,7 @@ export function startGame() {
       save(); draw();
       return say([person(p, `${tx(p.title)}: ${tx(p.fact)}`), ...(fresh ? [[T().lorePage, T().loreGot(tx(p.title), S.lore.length, LORE_N), 'keeper']] : [])]);
     }
+    if (t === '>') return note(T().sealed(world.wishes().filter(w => !w).length));
     if (t === '|') {
       if (!S.keys) return note(T().locked);
       sfx('door'); S.keys--; world.set(r, c, ' '); note(T().doorOpen);
@@ -339,29 +376,39 @@ export function startGame() {
   const sageOf = id => { const ch = CHAPTERS.find(c => c.levels.includes(id)); return ch.sages[ch.levels.indexOf(id)]; };
   // id: a gate monster's spell; foe: { roamer, kind } for a roaming monster (each round a random learned spell)
   // practice: one generated round against the sage, no clock and no damage, passed within PRACTICE × par keys
-  function startBattle(id, training, foe = null, practice = false) {
+  // daily: Vim golf seeded by the date (DAILY_ROUNDS rounds of learned spells), no clock and no damage, best keys kept per day
+  function startBattle(id, training, foe = null, practice = false, daily = null) {
     clearInterval(B?.timer);
-    const m = foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
-    B = { id, training, foe, practice, R: rng(Date.now() | 0), round: 0, total: practice ? 1 : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
-      hp: D_().hp, keys: 0, par: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
+    const m = daily ? { spr: 'sensei', name: T().dailyFoe } : foe ? { spr: CH().roamer, name: ROAMERS[CH().roamer] } : practice ? sageOf(id) : MONSTERS[id];
+    const quirk = foe || practice || daily || id === 'boss' ? null : CH_QUIRK[CHAPTERS.findIndex(c => c.levels.includes(id))];
+    B = { id, training, foe, practice, daily, phase: -1, nextClick: 0, mix: quirk === 'mix', quirk, R: rng(daily ? daily.day : Date.now() | 0), round: 0,
+      total: practice ? 1 : daily ? DAILY_ROUNDS : foe ? FIGHTS[foe.kind].rounds : id === 'boss' ? BOSS_ROUNDS : ROUNDS,
+      hp: D_().hp, keys: 0, par: 0, combo: 0, state: 'fight', timer: setInterval(tickBattle, 100) };
     $('foeIcon').className = 'sprite'; $('foeIcon').innerHTML = img(m.spr);
     $('meIcon').innerHTML = img('hero');
     $('foeName').textContent = tx(m.name);
     $('meName').textContent = `${S.name.toUpperCase()}  ${S.lang === 'es' ? 'NV' : 'LV'} ${level()}`;
-    $('bHelp').textContent = practice ? T().practiceHelp : T().battleHelp;
+    $('bHelp').textContent = practice ? T().practiceHelp : daily ? T().dailyHelp : T().battleHelp;
     $('battle').hidden = false;
     music(id === 'boss' && !foe ? 'boss' : 'battle');
     newRound();
   }
   function newRound() {
-    B.spell = B.foe ? pickR(B.R, [...learnedSet()].filter(id => id !== 'boss')) : B.id;
-    B.lv = makeRound(B.spell, B.R, B.foe || B.practice ? 1 + B.round : B.round, learnedSet());
+    B.spell = B.foe || B.daily ? pickR(B.R, [...learnedSet()].filter(id => id !== 'boss')) : B.id;
+    if (B.daily) useText(null); // the daily is cut from the built-in text, so a day's puzzle doesn't depend on the save's download
+    B.lv = makeRound(B.spell, B.R, B.foe || B.practice || B.daily ? 1 + B.round : B.round, learnedSet());
+    if (B.daily) useText(S.text?.lines, S.text?.kind === 'code');
     B.run = new Run(B.lv);
     B.d0 = lev(B.lv.start, B.lv.goal) || 1;
     // ponytail: "used the spell" = finished within 1.5x par (par is the cheapest path with the new spell); track the keys used if that proves too loose
     B.limit = B.practice ? Math.ceil(B.lv.par * 1.5) : B.lv.par;
     B.hint = ''; B.note = B.practice ? T().practiceNote(spellKeys(B.spell)) : B.round ? '' : T().goalNote;
-    B.secs = roundSecs(B.lv.par, D_().pace, B.foe ? FIGHTS[B.foe.kind].time : 1);
+    B.nextClick = 0;
+    if (B.mix) B.quirk = pickR(B.R, QUIRKS);
+    $('battle').dataset.quirk = B.quirk || '';
+    if (B.quirk && !B.round) B.note += ' ' + T().quirks[B.quirk];
+    else if (B.mix) B.note = T().quirks[B.quirk];
+    B.secs = roundSecs(B.lv.par, D_().pace, (B.foe ? FIGHTS[B.foe.kind].time : B.quirk === 'haste' ? 0.75 : 1) * (S.remix ? REMIX_TIME : 1));
     B.end = Date.now() + B.secs * 1000;
     const lv = LV[B.spell];
     $('bKeys').innerHTML = [...lv.keys.filter(([k]) => k !== 'u'), ['u', LV.hjkl.keys.at(-1)[1]]].map(([k, d]) => `<span><kbd>${esc(k)}</kbd> ${esc(d)}</span>`).join('');
@@ -372,29 +419,44 @@ export function startGame() {
   function hit(id) { const el = $(id); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
   // the clock only runs while fighting; at zero the monster wins
   function tickBattle() {
-    if (B.practice) { $('bTime').style.width = '100%'; $('bClock').textContent = '⏱ ∞'; return; }
+    if (calm()) { $('bTime').style.width = '100%'; $('bClock').textContent = '⏱ ∞'; return; }
     if (B.state !== 'fight') return;
+    if (B.quirk === 'bog' && B.run.vim.mode === 'insert') B.end -= 100;
+    const every = B.id === 'boss' && !B.foe ? CLICK_EVERY[bossPhase(B.round)] : 0;
+    if (every && Date.now() >= B.nextClick) { if (B.nextClick) clickAttack(); B.nextClick = Date.now() + every * 1000; }
     const left = Math.max(0, B.end - Date.now());
     $('bTime').style.width = (left / (B.secs * 1000)) * 100 + '%';
     $('bTime').parentElement.classList.toggle('low', left < B.secs * 250);
     $('bClock').textContent = `⏱ ${Math.ceil(left / 1000)}s`;
     if (!left) { sfx('lose'); B.state = 'lost'; B.note = T().timeUp + ' ' + lostNote(); renderBattle(); }
   }
+  const calm = () => B.practice || B.daily;
+  // Dr. Clicker's attack: the cursor jumps to a random spot (only in normal mode, so no edit is cut in half)
+  function clickAttack() {
+    const v = B.run.vim;
+    if (v.mode !== 'normal' || v.pending) return;
+    v.r = Math.floor(Math.random() * v.lines.length);
+    v.c = v.want = Math.floor(Math.random() * Math.max(1, v.lines[v.r].length));
+    B.lv = { ...B.lv, par: B.lv.par + CLICK_PAR }; B.limit += CLICK_PAR; B.end += CLICK_PAR * D_().pace * 1000;
+    sfx('click'); hit('meIcon'); B.note = T().clicked(CLICK_PAR);
+    renderBattle();
+  }
   const lostNote = () => (B.foe ? T().lostRoam : T().lost);
-  function endBattle() { clearInterval(B.timer); $('battle').hidden = true; B = null; }
+  function endBattle() { $('battle').dataset.quirk = ''; clearInterval(B.timer); clearInterval(B.replay); $('battle').hidden = true; B = null; }
   // losing to a roamer costs a heart, like fleeing from one
   const roamerLost = () => { endBattle(); hurt(); };
   function battleKey(k) {
     if (B.state === 'lost') { if (k === '<CR>') B.foe ? roamerLost() : startBattle(B.id, B.training); return; }
+    if (B.state === 'replay') { if (k === '<CR>' || k === '<Esc>') endReplay(); return; }
     if (B.state !== 'fight') return;
-    if (k.startsWith('Arrow')) { if (!B.practice) B.hp -= 3; B.note = T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
+    if (k.startsWith('Arrow')) { if (!calm()) B.hp -= S.remix ? B.hp : 3; B.note = S.remix && !calm() ? T().arrowRemix : T().arrowBurn; sfx('ouch'); hit('meIcon'); return afterHit(); }
     const miss = locked(B.run.vim, k, unlocked());
     if (miss) { B.run.vim.pending = ''; B.note = T().notLearnedB(LV[miss].title); return renderBattle(); }
     const before = roundLeft();
     B.run.press(k);
     B.note = B.run.vim.msg;
-    if (B.run.keys > B.lv.par && !B.practice) { B.hp--; sfx('ouch'); hit('meIcon'); }
-    if (roundLeft() < before) { sfx('hit'); hit('foeIcon'); }
+    if (B.run.keys > B.lv.par && !calm()) { B.hp--; sfx('ouch'); hit('meIcon'); }
+    if (roundLeft() < before) { sfx('hit'); hit('foeIcon'); if (B.quirk === 'haste') B.end = Math.min(B.end + 1000, Date.now() + B.secs * 1000); }
     if (B.run.done) return roundWon();
     afterHit();
   }
@@ -409,17 +471,50 @@ export function startGame() {
       endBattle(); draw();
       return say([person(sage, T().practiceDone(LV[id].title))], draw);
     }
-    sfx(B.round + 1 >= B.total ? 'win' : 'round');
-    B.keys += B.run.keys; B.par += B.lv.par; B.round++;
+    // combo: rounds in a row at or under par; from COMBO_CRIT on, each one is a critical that skips the next round
+    const perfect = B.run.keys <= B.lv.par, n = B.round + 1;
+    B.combo = perfect ? B.combo + 1 : 0;
+    const crit = B.combo >= COMBO_CRIT && n + 1 < B.total;
+    sfx(n >= B.total ? 'win' : crit ? 'crit' : 'round');
+    if (crit) hit('foeIcon');
+    B.daily?.marks.push(stars(B.lv, B.run.keys));
+    B.keys += B.run.keys; B.par += B.lv.par; B.round += crit ? 2 : 1;
     B.state = 'pause';
-    B.note = B.round >= B.total ? T().finalBlow : T().cleared(B.round, B.run.keys <= B.lv.par);
+    B.note = B.round >= B.total ? T().finalBlow : T().cleared(n, perfect) + (B.combo > 1 ? ' ' + T().combo(B.combo) : '') + (crit ? ' ' + T().crit : '');
     renderBattle();
-    setTimeout(() => {
-      if (B.round >= B.total) { $('foeIcon').classList.add('dead'); return setTimeout(winBattle, 700); }
-      B.state = 'fight'; newRound();
-    }, 800);
+    setTimeout(perfect ? nextRound : sageWay, 800);
+  }
+  function nextRound() {
+    if (B.round >= B.total) { $('foeIcon').classList.add('dead'); return setTimeout(winBattle, 700); }
+    const go = () => { B.state = 'fight'; newRound(); }, ph = B.id === 'boss' && !B.foe ? bossPhase(B.round) : -1;
+    if (ph <= B.phase) return go();
+    B.phase = ph;
+    say([[tx(MONSTERS.boss.name), tx(BOSS_PHASES[ph]), 'clicker']], go);
+  }
+  // over par: the round replays from the start with the solver's par keys, one per REPLAY_MS; Enter or Esc skips
+  function sageWay() {
+    const ks = tokens(B.lv.solution);
+    let shown = '';
+    B.state = 'replay'; B.run = new Run(B.lv); B.note = T().sageWay(B.lv.par, ''); renderBattle();
+    B.replay = setInterval(() => {
+      if (!ks.length) { clearInterval(B.replay); B.replay = setTimeout(endReplay, 1200); return; }
+      const k = ks.shift(); B.run.press(k); shown += k;
+      B.note = T().sageWay(B.lv.par, shown); renderBattle();
+    }, REPLAY_MS);
+  }
+  function endReplay() {
+    if (B?.state !== 'replay') return;
+    clearInterval(B.replay); nextRound();
   }
   function winBattle() {
+    if (B.daily) {
+      const { day, marks } = B.daily, { keys, par } = B, s = stars({ par }, keys), best = S.daily?.day === day ? Math.min(S.daily.best, keys) : keys;
+      const st = '★'.repeat(s) + '☆'.repeat(3 - s), share = `vim-tales #${day - DAILY_EPOCH + 1} ⌨️ ${keys}/${par} ${st} ${marks.map(m => '🟥🟨🟩'[m - 1]).join('')}`;
+      S.daily = { day, best }; endBattle(); save(); draw();
+      navigator.clipboard?.writeText(share).catch(() => {});
+      // the share line's emoji aren't in the pixel font, so the dialog only says it was copied
+      return say([[tx(T().dailyFoe), T().dailyDone(st, keys, par, best), 'sensei']], draw);
+    }
     if (B.foe) {
       const gold = 5 * B.total, name = tx(ROAMERS[CH().roamer]), { roamer } = B.foe;
       world.roamers = world.roamers.filter(r => r !== roamer);
@@ -462,24 +557,25 @@ export function startGame() {
     const n = Math.max(l.length, v && r === v.r ? v.c + 1 : 0, 1), diff = unmatched(l, other);
     for (let c = 0; c < n; c++) {
       const ch = l[c] ?? ' ';
-      const k = [diff.has(c) && mark, v && r === v.r && c === v.c && (v.mode === 'insert' ? 'cur ins' : 'cur')].filter(Boolean).join(' ');
+      const k = [diff.has(c) && mark, v?.selected(r, c) && 'sel', v && r === v.r && c === v.c && (v.mode === 'insert' ? 'cur ins' : 'cur')].filter(Boolean).join(' ');
       h += k ? `<span class="${k}">${esc(ch)}</span>` : esc(ch);
     }
     return `<div class="ln ${cls}"><i>${r + 1}</i>${h}</div>`;
   }
   function renderBattle() {
     const run = B.run, v = run.vim, goal = run.level.goal.split('\n');
-    $('bBuf').innerHTML = v.lines.map((l, r) => line(l, r, v, l !== goal[r] ? 'bad' : '', goal[r], 'extra')).join('');
+    const dark = r => (B.quirk === 'dark' && B.state === 'fight' && Math.abs(r - v.r) > 1 ? ' dark' : '');
+    $('bBuf').innerHTML = v.lines.map((l, r) => line(l, r, v, (l !== goal[r] ? 'bad' : '') + dark(r), goal[r], 'extra')).join('');
     $('bGoal').innerHTML = goal.map((l, r) => line(l, r, null, l === v.lines[r] ? 'ok' : '', v.lines[r], 'miss')).join('');
     const foe = B.state === 'pause' ? (B.total - B.round) / B.total : (B.total - B.round - 1 + roundLeft()) / B.total;
     $('foeHP').style.width = foe * 100 + '%';
-    $('round').textContent = (B.practice ? T().practiceTag + ' · ' : B.foe ? T().fights[B.foe.kind][0] + ' · ' : '') + `${T().round} ${Math.min(B.round + 1, B.total)}/${B.total}`;
+    $('round').textContent = (B.practice ? T().practiceTag + ' · ' : B.foe ? T().fights[B.foe.kind][0] + ' · ' : '') + `${T().round} ${Math.min(B.round + 1, B.total)}/${B.total}` + (B.combo > 1 ? `  🔥x${B.combo}` : '');
     $('meHP').style.width = (B.hp / D_().hp) * 100 + '%';
     $('meHPtxt').textContent = `${S.lang === 'es' ? 'PV' : 'HP'} ${B.hp}/${D_().hp}`;
-    $('bMode').textContent = v.mode === 'insert' ? T().insert : 'NORMAL';
+    $('bMode').textContent = v.mode === 'insert' ? T().insert : v.mode === 'vline' ? 'VISUAL LINE' : v.mode.toUpperCase();
     $('bMode').className = 'mode ' + v.mode;
-    $('bPending').textContent = v.pending;
-    $('bCount').textContent = (B.practice ? T().keysMax : T().keysPar)(run.keys, B.limit) + (run.keys > B.limit ? (B.practice ? T().overLimit : T().overPar) : '');
+    $('bPending').textContent = (v.recording ? `${T().recording} @${v.recording}  ` : '') + v.pending;
+    $('bCount').textContent = (B.practice ? T().keysMax : T().keysPar)(run.keys, B.limit) + (run.keys > B.limit && !B.daily ? (B.practice ? T().overLimit : T().overPar) : '');
     $('bNote').textContent = nm(B.note || '');
     $('bHint').textContent = B.hint ? T().whisper(B.hint) : '';
   }
@@ -496,7 +592,7 @@ export function startGame() {
   }
   const findSpell = a => LEVELS.find(l => l.id === a || LV[l.id].title.toLowerCase().includes(a.toLowerCase()) || l.keys.some(([k]) => k.split(' ').includes(a)));
   function quest() {
-    if (S.village) return say([[tx(CH().name), T().qVillage(!!world.find('>')), 'hero']]);
+    if (S.village) return say([[tx(CH().name), world.charms && !world.granted() ? T().qWishes(world.wishes()) : T().qVillage(!!world.find('>')), 'hero']]);
     const ch = CH(), gate = i => world.find(String.fromCharCode(65 + i));
     let next = null;
     ch.levels.forEach((id, i) => {
@@ -533,20 +629,32 @@ export function startGame() {
       }
       case 'stats': {
         const total = Object.values(S.best).reduce((a, b) => a + b, 0);
-        return say([hero(T().stats(level(), S.hearts, MAX_HEARTS, S.gold, S.keys, total, LEVELS.length * 3, S.learned.length, LEVELS.length))]);
+        const rank = CHAPTERS.map((ch, i) => `${i + 1}: ${ch.levels.reduce((a, id) => a + (S.best[id] || 0), 0)}/${ch.levels.length * 3}`).join(' · ');
+        return say([hero(T().stats(level(), S.hearts, MAX_HEARTS, S.gold, S.keys, total, LEVELS.length * 3, S.learned.length, LEVELS.length)), ...(S.remix ? [hero(T().remixRank(rank))] : [])]);
       }
       case 'back': if (notInBattle()) return; exitAsk = null; world.place(S.spawn.r, S.spawn.c); save(); draw(); return showCmd('⏪ ' + T().back);
       case 'train': {
         if (notInBattle()) return;
         const lv = arg && findSpell(arg);
         if (!lv) return err(T().trainArg);
-        if (S.best[lv.id] == null) return err(T().notBeaten(tx(MONSTERS[lv.id].name)));
+        if (S.best[lv.id] == null && !document.body.classList.contains('dev')) return err(T().notBeaten(tx(MONSTERS[lv.id].name)));
         return startBattle(lv.id, true);
       }
       case 'hint':
         if (!B || B.state !== 'fight') return err(T().hintOnly);
+        if (B.daily) return err(T().dailyNoHint);
         if (!B.practice) B.hp -= 5;
         B.hint = B.lv.solution; return afterHit();
+      case 'potion': case 'hourglass': {
+        if (!B || B.state !== 'fight') return err(T().itemOnly);
+        if (calm()) return err(T().noNeed);
+        const price = name === 'potion' ? POTION_GOLD : HOURGLASS_GOLD;
+        if (S.gold < price) return err(T().poor(price - S.gold));
+        S.gold -= price; save(); sfx('heart');
+        if (name === 'potion') { B.hp = Math.min(D_().hp, B.hp + Math.ceil(D_().hp / 2)); B.note = T().potion(price); }
+        else { B.end += HOURGLASS_S * 1000; B.secs += HOURGLASS_S; B.note = T().hourglass(HOURGLASS_S, price); }
+        return renderBattle();
+      }
       case 'e!': case 'e':
         if (!B || B.state !== 'fight') return err(T().noFile);
         B.run = new Run(B.lv); B.note = T().restarted; return renderBattle();
@@ -572,6 +680,7 @@ export function startGame() {
         return teach(lv.id);
       }
       case 'dojo': return notInBattle() || startDojo();
+      case 'daily': case 'golf': return notInBattle() || startBattle(null, false, null, false, { day: today(), marks: [] });
       case 'travel': case 'tr': return notInBattle() || openBooth('travel');
       case 'lessons': case 'index': case 'ls': return notInBattle() || openIndex();
       case 'menu': return notInBattle() || showMenu();
@@ -580,6 +689,13 @@ export function startGame() {
       case 'w': save(); return showCmd(T().written);
       case 'wq': case 'x': save(); return showCmd(T().seeYou);
       case 'new': return err(T().newNo);
+      case 'remix': return notInBattle() || err(S.done ? T().remixAsk : T().remixLocked);
+      case 'remix!':
+        if (notInBattle()) return;
+        if (!S.done) return err(T().remixLocked);
+        S = { ...S, remix: { classic: S.remix?.classic || S.best }, best: {}, ch: 0, village: false, lines: null, pos: null, spawn: null, maps: {}, taken: [], keys: 0, hearts: D_().hearts };
+        loadWorld(); save(); draw();
+        return say([[T().remixTitle, T().remixOn, 'elder']]);
       case 'new!':
         if (B) endBattle();
         return showMenu('name');
@@ -826,7 +942,9 @@ export function startGame() {
     save(); hud();
     renderBooth(Bo.prize === Bo.i ? T().chestWin(CHEST_WIN) : T().chestLose);
   }
-  const ACTS = { shop: () => openBooth('shop'), chest: () => openBooth('chest'), dojo: () => startDojo(true) };
+  // the Ferryman's anchor: marks on every map from now on (ma saves the spot, 'a or `a teleports back; marks reset with the map)
+  const learnMarks = () => { if (S.marks) return draw(); S.marks = true; sfx('learn'); save(); draw(); say([hero(T().marksLearned)]); };
+  const ACTS = { shop: () => openBooth('shop'), chest: () => openBooth('chest'), dojo: () => startDojo(true), marks: learnMarks };
 
   // ---------- lesson index: every spell with its commands; replay any monster you've beaten ----------
   let I = null;

@@ -1,4 +1,4 @@
-  :root { --bg:#0c0f14; --panel:#141a22; --line:#232c38; --fg:#e8eef4; --dim:#7d8b99; --acc:#7ee2a8; --gem:#ffd15c; --bad:#ff6b6b; --ins:#7cc4ff;
+  :root { --bg:#0c0f14; --panel:#141a22; --line:#232c38; --fg:#e8eef4; --dim:#7d8b99; --acc:#7ee2a8; --gem:#ffd15c; --bad:#ff6b6b; --ins:#7cc4ff; --vis:#c9a7ff;
           --win1:#2b3fa8; --win2:#121a55; --t:32px; --pixel:'Press Start 2P', ui-monospace, monospace; --mono:ui-monospace, SFMono-Regular, Menlo, monospace; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 var(--mono); min-height:100vh; }
@@ -54,7 +54,7 @@
   @keyframes wave { 50% { background-position:3px 1px; } }
   @keyframes spin { to { rotate:1turn; } }
   .status { display:flex; gap:18px; padding:6px 12px; margin-top:8px; background:var(--panel); border-radius:6px; color:var(--dim); min-height:34px; flex-wrap:wrap; }
-  .mode { color:var(--acc); font-weight:bold; } .mode.insert { color:var(--ins); }
+  .mode { color:var(--acc); font-weight:bold; } .mode.insert { color:var(--ins); } .mode.visual, .mode.vline { color:var(--vis); }
   .pending { color:var(--gem); }
   #note { color:var(--fg); }
   kbd { background:var(--line); border:1px solid #344152; border-bottom-width:3px; border-radius:5px; padding:0 5px; color:var(--acc); font:inherit; }
@@ -94,8 +94,13 @@
   .ln { padding-right:12px; min-height:1.5em; }
   .ln i { display:inline-block; width:3.2em; padding-right:1em; text-align:right; color:var(--dim); font-style:normal; border-left:3px solid transparent; }
   .ln.bad i { border-left-color:var(--bad); } .ln.ok { color:var(--acc); }
+  .ln.dark { opacity:.08; }
+  #battle[data-quirk=fog] #bGoal { animation:fog 4s infinite; }
+  @keyframes fog { 0%, 25% { filter:none; } 40%, 90% { filter:blur(7px); } }
+  #battle[data-quirk=tide] .pane:first-child { animation:tide 10s infinite; }
+  @keyframes tide { 0%, 49.9% { order:0; } 50%, 100% { order:1; } }
   .miss { color:var(--bg); background:var(--gem); font-weight:bold; } .extra { color:var(--bad); text-decoration:line-through; }
-  .cur { background:var(--acc); color:var(--bg); } .cur.ins { background:none; color:inherit; box-shadow:inset 2px 0 var(--ins); }
+  .sel { background:var(--vis); color:var(--bg); } .cur { background:var(--acc); color:var(--bg); } .cur.ins { background:none; color:inherit; box-shadow:inset 2px 0 var(--ins); }
   .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   #bHint { color:var(--gem); }
   body { padding-bottom:30px; }
@@ -122,6 +127,10 @@
     background-size:90px 110px, 130px 90px, 70px 130px, 110px 70px; background-position:0 0, 40px 60px, 20px 30px, 60px 10px;
     animation:confetti 7s linear infinite; }
   @keyframes confetti { to { background-position:0 110px, 40px 150px, 20px 160px, 60px 80px; } }
+  /* charm towns: ~ flips the town to night; lit lamps and the hero keep their light */
+  #map.night .t:not(.lit):not(:has(.hero)) { filter:brightness(.55) saturate(.75) hue-rotate(15deg); }
+  #map .t.lit .spr { filter:drop-shadow(0 0 calc(var(--t) * .3) #ffec27); }
+  .t.sunk::after { content:''; position:absolute; inset:30% 22%; border-radius:45%; background:#0b1f3a88; }
   @media (prefers-reduced-motion:reduce) { .fest::before, .balloon .spr, .fountain .spr { animation:none; } }
   .idx { width:min(980px, 100%); display:grid; grid-template-columns:minmax(200px, 280px) 1fr; max-height:calc(100vh - 80px); overflow:hidden; }
   .idx-list { overflow:auto; padding:12px 8px; border-right:2px solid #ffffff33; font:10px/2 var(--pixel); }

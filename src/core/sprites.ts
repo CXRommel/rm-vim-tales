@@ -210,6 +210,20 @@ const ART: Record<string, string[]> = {
     '', '.......cc', '......c77c', '.......cc', '.......ss', '......cccc', '.....c7cc7c', '..rrrrrrrrrrrr', '.rssssssssssssr',
     '.rccc7cccc7cccr', '.rcc7ccccc7cccr', '.rssssssssssssr', '..rrrrrrrrrrrr', '...oooooooooo',
   ],
+  // ---------- charm town (Runewick) ----------
+  fountainDry: [
+    '', '', '', '', '', '', '', '..rrrrrrrrrrrr', '.rssssssssssssr', '.rzzzpzzzzpzzzr', '.rzpzzzzzzzpzzr', '.rssssssssssssr',
+    '..rrrrrrrrrrrr', '...oooooooooo',
+  ],
+  bed: ['', '', '', '', '', '', '', '', '..llllllllllll', '.lmkmkmkmkmkmkl', '.lkmkmkmkmkmkml', '.lmkmkmkmkmkmkl', '..llllllllllll'],
+  flowers: [
+    '', '', '', '...8.....a....e', '..878...a7a..e7e', '...8.....a....e', '...i..j..i..j.i', '...i..i..i..i.i', '..llllllllllll',
+    '.lmjmkmjmkmjmkl', '.lkmkmkmkmkmkml', '.lmkmkmkmkmkmkl', '..llllllllllll',
+  ],
+  lamp: ['', '', '.....oooooo', '.....o5555o', '.....o5555o', '.....o5555o', '.....oooooo', '.......oo', '.......oo', '.......oo',
+    '.......oo', '.......oo', '.......oo', '......oooo', '.....oooooo'],
+  lampLit: ['', '', '.....oooooo', '.....oa77ao', '.....o9aa9o', '.....o9aa9o', '.....oooooo', '.......oo', '.......oo', '.......oo',
+    '.......oo', '.......oo', '.......oo', '......oooo', '.....oooooo'],
   balloons: [
     '..88.......cc', '.8788.....c7cc', '.8888..aa.cccc', '..88..a7aa.cc', '...0..aaaa.0', '....0..aa.0', '.....0.0.0',
     '......000', '.......0', '.......0', '......444', '.....44444',
@@ -234,7 +248,7 @@ const ART: Record<string, string[]> = {
 const CAST: Record<string, [string, string]> = {
   elder: ['sage', '6 1 c f 7'], wanderer: ['sage', '3 b a f f'], margin: ['sage', '2 d 7 f 7'],
   seeker: ['hood', '0 1 5 f'], fairy: ['long', 'a e 7 f'], djinn: ['sage', 'c 2 a c c'], mer: ['long', 'c 3 b f'],
-  smith: ['helm', '5 4 0 f 4'], changeling: ['sage', 'd 2 e f f'], witch: ['sage', '0 2 b f f'], monk: ['hood', '9 9 4 f'],
+  parrot: ['hat', '8 b 4 f'], smith: ['helm', '5 4 0 f 4'], changeling: ['sage', 'd 2 e f f'], witch: ['sage', '0 2 b f f'], monk: ['hood', '9 9 4 f'],
   king: ['crown', 'a d 7 6 6'], wizard: ['sage', '1 1 a f 7'],
   mom: ['long', '4 e 7 f'], farmer: ['hat', 'a 3 4 f'], fisher: ['hat', 'c c 1 f'], shepherd: ['hat', '4 7 4 f'],
   girl: ['long', '9 8 7 f'], ferry: ['hat', '5 4 5 f'], scribe: ['folk', '6 2 1 f'], kid: ['folk', '4 c 4 f'],
@@ -253,6 +267,7 @@ const BOSS: Record<string, [string, string, [number, number, string][]]> = {
   snailBoss: ['snail', '4:1 9:c f:b 0:8', [[2, 3, 'a.a.a.a'], [3, 3, '.a.a.a']]],
   boarBoss: ['boar', '4:8 5:0 7:a', [[8, 7, '6.6.6.6'], [9, 7, '6.6.6.6'], [10, 7, '6.6.6.6']]],
   serpentBoss: ['serpent', 'b:9 3:4', [[2, 7, '666'], [3, 7, '6c6'], [4, 7, '666'], [5, 10, '6'], [6, 11, '6']]],
+  tapeBoss: ['serpent', 'b:c 3:1', [[2, 7, '666'], [3, 7, '6c6'], [4, 7, '666'], [5, 10, '6'], [6, 11, '6']]],
   toadBoss: ['toad', 'b:3 f:a', [[2, 6, 'a..a'], [3, 6, 'aaaa'], [4, 6, 'a8aa'], [6, 3, 'e'], [8, 12, 'e'], [7, 5, 'e']]],
   goblinBoss: ['goblin', '8:b 2:1', [[4, 4, '000000'], [4, 10, '00'], [5, 10, '00'], [3, 0, 'a'], [3, 15, 'a']]],
   lizardBoss: ['lizard', '9:c 4:1', [[7, 1, 'a.a.a.a.a'], [4, 11, 'aaa']]],
@@ -266,6 +281,8 @@ const BOSS: Record<string, [string, string, [number, number, string][]]> = {
   swarmBoss: ['pointer', '7:8 0:2', [[0, 8, 'a.a.a'], [1, 8, 'aaaaa'], [9, 12, '8'], [10, 13, '8']]],
   smearBoss: ['ghost', '7:b d:3 0:0', [[14, 3, 'b'], [15, 3, 'b'], [14, 9, 'b'], [15, 9, 'b'], [2, 6, '.7']]],
   cloneBoss: ['clicker', '6:5 7:6 e:c c:8', [[1, 6, '....'], [12, 6, '7..7']]],
+  gnatBoss: ['mosquito', 'c:9 7:a 8:b', [[0, 5, '9..9'], [11, 7, 'bb']]],
+  mothBoss: ['mosquito', 'c:5 7:d 8:9', [[6, 2, 'a'], [6, 13, 'a'], [1, 5, '9..9']]],
   owlBoss: ['owl', '4:d f:7 7:a', [[0, 3, '0000000000'], [1, 6, '0000'], [1, 12, 'a'], [2, 12, 'a']]],
 };
 

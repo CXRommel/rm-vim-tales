@@ -26,6 +26,38 @@ assert.equal(t('l1\nl2\nl3', 'jdG'), 'l1');
 assert.equal(t('a (b [c] d) e', 'f(%x'), 'a (b [c] d e', '% jumps to the matching bracket');
 assert.equal(t('f(\nx)', '%x'), 'f(\nx', '% matches across lines');
 assert.equal(t('go(a)(b) x', 'f)lda('), 'go(a) x');
+assert.equal(t('a\nb\nc', 'qaI-<Esc>jq2@a'), '-a\n-b\n-c', 'q records, 2@a plays twice');
+assert.equal(t('a\nb\nc', 'qbA!<Esc>jq@b@@'), 'a!\nb!\nc!', '@@ replays the last macro');
+assert.equal(t('a b', 'qqiq<Esc>q'), 'qa b', 'q in insert mode is text, the next bare q stops');
+assert.equal(t('ab', '@z'), 'ab', 'an empty register does nothing');
+assert.equal(t('aa\nbb\ncc', "lmaGx`ax"), 'a\nbb\nc', '`a jumps back to the exact mark');
+assert.equal(t('  a\nb\nc', "jmakk'add"), '  a\nc', "'a jumps to the mark's line and works with operators");
+const at = (start, keys) => { const v = new Vim(start); tokens(keys).forEach(k => v.key(k)); return [v.r, v.c]; };
+assert.deepEqual(at('ab\ncd ab\nab', '/ab<CR>'), [1, 3], '/ finds the next match across lines');
+assert.deepEqual(at('ab\ncd ab\nab', '/ab<CR>nn'), [0, 0], 'n wraps around to the top');
+assert.deepEqual(at('ab\ncd ab\nab', '/ab<CR>NN'), [2, 0], 'N goes the other way, wrapping');
+assert.deepEqual(at('ab\ncd ab\nab', '?ab<CR>'), [2, 0], '? searches backwards, wrapping');
+assert.deepEqual(at('a.b axb a.b', '/a.b<CR>'), [0, 8], 'the pattern is literal text');
+assert.deepEqual(at('foo food foo', '*'), [0, 9], '* matches the whole word only');
+assert.deepEqual(at('foo - foo', 'w#'), [0, 4], '# from off a word does nothing');
+assert.deepEqual(at('foo x foo', '$#'), [0, 0], '# goes back to the previous whole word');
+assert.deepEqual(at('abc', '/zz<CR>'), [0, 0], 'no match: stay put');
+assert.deepEqual(at('abc abd', '/abx<BS>d<CR>'), [0, 4], 'Backspace edits the pattern');
+assert.equal(t('keep cut here', 'd/here<CR>'), 'here', 'd/ deletes up to the match');
+assert.equal(t('a1 b a2 b a3', 'fbd/a<CR>w.'), 'a1 a2 a3', 'dot repeats a d/ search');
+assert.deepEqual(needs('3/'), ['counts', 'search']);
+assert.equal(t('one two three', 'wved'), 'one  three', 'v + motion + d deletes the lit text, both ends included');
+assert.equal(t('one two three', 'wvbd'), 'wo three', 'the selection grows backwards too');
+assert.equal(t('a\nb\nc\nd', 'jVjd'), 'a\nd', 'V + j + d deletes whole lines');
+assert.equal(t('say hi there', 'wviwcyo<Esc>'), 'say yo there', 'viw lights the word, c changes it');
+assert.equal(t('f(a, b)', 'fava(d'), 'f', 'va( lights the brackets too');
+assert.equal(t('shout it', 'v$~'), 'SHOUT IT', '~ flips the lit text');
+assert.equal(t('ab cd', 'yiwwv~P'), 'ab abCd', '~ leaves the register alone');
+assert.equal(t('abcdef', 'lvllohd'), 'ef', 'o swaps the ends');
+assert.equal(t('abc', 'vl<Esc>x'), 'ac', 'Esc leaves visual without touching the text');
+assert.equal(t('a1 b1 a2 b2', 'veld.'), 'a2 b2', 'dot repeats a visual change');
+assert.equal(t('one\ntwo', 'vjy0p'), 'oone\ntne\ntwo', 'y across lines yanks charwise');
+{ const v = new Vim('abc\ndef'); tokens('lvj').forEach(k => v.key(k)); assert(v.selected(0, 2) && v.selected(1, 1) && !v.selected(1, 2) && !v.selected(0, 0), 'selected() spans from the anchor to the cursor'); }
 console.log(`ok: ${LEVELS.length} levels`);
 
 // gating: every handcrafted solution uses only spells learned so far
@@ -51,6 +83,14 @@ for (const lv of LEVELS) for (let seed = 1; seed <= 6; seed++) {
   }
 }
 for (const k of 'ia') assert.equal(new World(CHAPTERS[0]).key(k, upTo('hjkl')).locked, 'battle', `${k} must not edit the map`);
+{ // marks on the map: locked until learned, then ma / 'a teleport back
+  const w = new World({ map: ['######', '#@   #', '######'] }), L = new Set([...upTo('hjkl'), 'marks']);
+  assert.equal(w.key('m', upTo('hjkl')).locked, 'marks', 'marks need the anchor');
+  assert.equal(w.key('a', upTo('hjkl')).locked, 'marks', 'the letter after a locked m is eaten too');
+  w.key('m', L); w.key('a', L); w.key('l', L); w.key('l', L);
+  w.key("'", L); w.key('a', L);
+  assert.deepEqual([w.r, w.c], [1, 1], "'a teleports to the mark on the map");
+}
 { // walking into a roaming monster starts a fight with that monster
   const w = new World(CHAPTERS[0]), foe = { r: w.r, c: w.c + 1, dr: 0, dc: 0 };
   w.roamers = [foe];
@@ -67,6 +107,18 @@ for (const k of 'ia') assert.equal(new World(CHAPTERS[0]).key(k, upTo('hjkl')).l
 }
 assert.deepEqual([...Array(10).keys()].map(replayBonus), [3, 2, 2, 2, 1, 1, 1, 1, 1, 0], '★★★ replay bonus drops 20% a time');
 assert.deepEqual(new World({ map: ['#####', '#@ K#', '#####'] }).roamers, [{ r: 1, c: 3, dr: 0, dc: 1, key: '1,3' }], 'K is a roamer carrying a key');
+{ // chasers: within w.chase steps a roamer walks toward the hero, farther away it patrols; a multi-step motion outruns it
+  const map = ['##########', '#@       #', '#        #', '#    M   #', '##########'], L = upTo('counts');
+  const patrol = new World({ map });
+  patrol.key('j', L);
+  assert.deepEqual([patrol.roamers[0].r, patrol.roamers[0].c], [3, 6], 'chase off: the roamer keeps patrolling');
+  const w = new World({ map: ['########', '#@  M  #', '#      #', '########'] }); w.chase = 3;
+  w.key('l', L); // hero (1,2), 2 steps away: the roamer comes toward the hero instead of patrolling away
+  assert.deepEqual([w.roamers[0].r, w.roamers[0].c], [1, 3], 'in range the roamer steps toward the hero');
+  w.key('j', L); // hero (2,2): it follows on the row axis first
+  assert.deepEqual([w.roamers[0].r, w.roamers[0].c], [2, 3], 'it keeps following');
+  assert.equal(w.key('l', L).foe, w.roamers[0], 'walking into it starts the fight');
+}
 console.log('ok: generated rounds, treasure ledger');
 
 // story maps: equal widths, every level has sage+monster, monsters gate the path in order
@@ -189,7 +241,11 @@ console.log(`ok: ${NAMES.length} sprites, en/es text, fingers`);
 
 // downloaded text: rounds cut from code/quotes still solve (or fall back to built-in text)
 import { useText } from '../src/core/game.ts';
-import { usable, wrap } from '../src/core/text.ts';
+import { usable, wrap, uncomment } from '../src/core/text.ts';
+assert.equal(uncomment('/** doc\n * x */\nlet a = 1; // one\n// two\nurl("http://x")', 'ts'), '\nlet a = 1;\n\nurl("http://x")');
+assert.equal(uncomment('"""doc"""\nx = 1  # one\n# two', 'py'), '\nx = 1 \n');
+assert.equal(uncomment('#[Attr]\n$a = 1; # one\n$b = 2; // two', 'php'), '#[Attr]\n$a = 1;\n$b = 2;');
+assert.equal(uncomment('#include <x>\nint a; // b', 'cpp'), '#include <x>\nint a;');
 assert.deepEqual(wrap('a  b\nc'), ['a b c']);
 assert(wrap('x'.repeat(10) + ' y'.repeat(40)).every(l => l.length <= 44));
 assert(!usable('\tif (x) {') && !usable('short') && usable('let mut n = arr.len();'));
@@ -211,7 +267,8 @@ import { VILLAGES, ITEMS } from '../src/core/story.ts';
 import { outfit } from '../src/core/sprites.ts';
 assert.equal(VILLAGES.length, CHAPTERS.length);
 VILLAGES.forEach((v, i) => {
-  const m = v.map, w = new World(v), hjkl = new Set(['hjkl']);
+  // a charm town is walked at night (~ raises the s stones) and % links its bracket pair
+  const m = v.map, w = new World(v.charms ? { ...v, map: m.map(r => r.replaceAll('s', 'S')) } : v), hjkl = new Set(['hjkl']);
   m.forEach((row, r) => assert.equal(row.length, m[0].length, `${v.name} row ${r} width`));
   assert.equal(m.join('').split('&').length - 1, v.npcs.length, `${v.name} npc count`);
   assert(!/[A-EMW]/.test(m.join('')) && !v.levels.length && !w.roamers.length, `${v.name} has monsters`);
@@ -219,14 +276,39 @@ VILLAGES.forEach((v, i) => {
   const seen = new Set([w.r + ',' + w.c]), q = [[w.r, w.c]], near = new Set();
   while (q.length) {
     const [r, c] = q.pop();
+    const pair = v.charms && { '(': ')', ')': '(' }[w.at(r, c)], p = pair && w.find(pair);
+    if (p && !seen.has(p.r + ',' + p.c)) { seen.add(p.r + ',' + p.c); q.push([p.r, p.c]); }
     for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
       near.add(r + dr + ',' + (c + dc));
       if (w.walkable(r + dr, c + dc) && !seen.has(r + dr + ',' + (c + dc))) { seen.add(r + dr + ',' + (c + dc)); q.push([r + dr, c + dc]); }
     }
   }
   m.forEach((row, r) => [...row].forEach((t, c) => { if ('&$>'.includes(t)) assert(near.has(r + ',' + c), `${v.name}: ${t} at ${r},${c} unreachable`); }));
-  [v.wall, ...v.npcs.map(p => p.spr), 'fountain', 'balloons'].forEach(n => assert(NAMES.includes(n), `sprite ${n} missing`));
+  [v.wall, ...v.npcs.map(p => p.spr), 'fountain', 'balloons', 'fountainDry', 'bed', 'flowers', 'lamp', 'lampLit'].forEach(n => assert(NAMES.includes(n), `sprite ${n} missing`));
 });
+// Runewick: r rewrites the tile underfoot, . repeats it, ~ raises the bridge, u rewinds, the wishes unseal the gate
+{
+  const town = VILLAGES.find(v => v.charms), w = new World(town), all = new Set(['hjkl', 'replace', 'dot', 'around', 'counts']);
+  const keys = s => [...s].forEach(k => w.key(k, all)), at = (r, c) => w.at(r, c);
+  const go = (r, c) => w.place(r, c);
+  assert.equal(w.key('r', new Set(['hjkl'])).locked, 'replace', 'r needs the replace spell');
+  go(w.beds[0].r, w.beds[0].c); keys('r*l.l.l.l.');
+  assert(w.wishes()[1], 'r* then l. plants every bed');
+  keys('u'); assert.equal(at(w.beds[4].r, w.beds[4].c), ',', 'u unplants the last bed');
+  keys('.'); assert(w.wishes()[1], '. replants it');
+  go(w.founts[0].r, w.founts[0].c); keys('r*');
+  assert.equal(at(w.founts[0].r, w.founts[0].c), '0', 'the fountain only takes water');
+  keys('r~'); assert(w.wishes()[0], 'r~ fills the fountain');
+  const gate = w.find('>');
+  assert(!w.walkable(gate.r, gate.c), 'gate sealed before the chests');
+  keys('~'); assert(w.night && w.walkable(gate.r, gate.c - 1), '~ raises the river stones');
+  w.chests.forEach(p => { go(p.r, p.c - 1); keys('l'); });
+  assert(w.granted() && w.walkable(gate.r, gate.c), 'three wishes open the gate');
+  go(gate.r, gate.c - 1); assert(w.key('l', all).exit, 'walk out the gate');
+  const isle = new World(town); isle.place(isle.find('(').r, isle.find('(').c);
+  isle.key('%', all); assert.equal(isle.at(isle.r, isle.c), ')', '% leaps to the island');
+  assert.equal(new World(VILLAGES[0]).key('r', all).locked, 'battle', 'other villages stay read-only');
+}
 for (const id in ITEMS) assert(NAMES.includes(id), `costume sprite ${id} missing`);
 assert(outfit(['partyhat', 'flamesword', 'shell']).startsWith('data:image/svg+xml'));
 console.log(`ok: ${VILLAGES.length} villages, ${Object.keys(ITEMS).length} costumes`);

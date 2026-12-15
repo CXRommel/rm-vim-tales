@@ -10,6 +10,7 @@
 //              M / W  roaming monster patrolling horizontally / vertically
 //              K  roaming monster carrying a key (drops it when beaten)   h  house holding a key (blocked)
 //              villages only:  F fountain  Y balloons  (blocked)
+//              charm towns only (see World.cast): , flower bed  0 dry fountain  s/S river stone asleep/awake  n/N lamp
 // Sprite names (spr, wall, roamer) come from sprites.ts.
 import type { SpellId } from './engine.ts';
 import type { Ground } from './sprites.ts';
@@ -18,12 +19,13 @@ export type Tx = [en: string, es: string];
 // a story line: [sprite, speaker, text]. sprite 'hero' speaks with the player's name, '' is the narrator
 export type Line = [spr: string, who: Tx | '', text: Tx];
 // act: what a village caravan member opens after talking
-export interface Person { spr: string; name: Tx; say: Tx[]; act?: 'shop' | 'dojo' | 'chest' }
+export interface Person { spr: string; name: Tx; say: Tx[]; act?: 'shop' | 'dojo' | 'chest' | 'marks' }
 // a page of Textoria's history: collected once per save, read back with :lore (later: trivia, weapon unlocks)
 export interface Lore { spr: string; name: Tx; title: Tx; fact: Tx }
 export interface Chapter {
   name: Tx; ground: Ground; wall: string; roamer: string;
   intro: Line[]; map: string[]; levels: SpellId[]; sages: Person[]; npcs: Person[]; lore: Lore[];
+  charms?: boolean; // a charm town: the map is modifiable, r ~ . u rewrite it, three wishes unseal the gate
 }
 export interface Monster { spr: string; name: Tx; taunt: Tx }
 
@@ -82,7 +84,9 @@ const MAPS: string[][] = [
     '#~~~~~~~o~~~~~~~~~~~~~~~~~~~~~~~~~~#~~~~~~~~o~~~~~~~~~~~~~~~~~~~~~~~~~~#',
     '#~~~~~~~o~~~~~~~~~~~~~~~~~~~~~~~~~~#~~~$~~~~o~~~~~~~~~~~~~~~~~~~~~~~~~~#',
     '#       #                          #########B###########################',
-    '#  $                        >                 $             $          #',
+    '#  $                                          $     c       $          #',
+    '############################C###########################################',
+    '#                           >                               $          #',
     '########################################################################',
   ],
   [
@@ -177,9 +181,10 @@ const MAPS: string[][] = [
     '#         {~~~~~~}      {^^^^^^}        [~~~~~]          $ #',
     '###B########################################################',
     '#        $          M                       M              #',
-    '#             (~~~~)              {^^^^}                 > #',
+    '#             (~~~~)              {^^^^}          c        #',
     '#                           $                     $        #',
-    '############################################################',
+    '#########################################################C##',
+    '#                                                        > #',
     '############################################################',
     '::::::::::::::::::::::::::::::::::::::♥#####################',
     '############################################################',
@@ -217,8 +222,8 @@ const MAPS: string[][] = [
     '######################################################### ##',
     '::::::::::::::::::::::::::::::::::::::::::::::::::$###### ##',
     '######################################################### ##',
-    '# $                           >                   $        #',
-    '############################################################',
+    '# $                           D              d    $        #',
+    '##############################>#############################',
     '############################################################',
     '::::::::::::::$#############################################',
   ],
@@ -324,7 +329,7 @@ const CHAPTERS: Chapter[] = [
       ['hero', '', ['The boars move each time I act... if I cover many steps in ONE command, they\'ll never catch me.', 'Los jabalíes se mueven cada vez que actúo... si recorro muchos pasos en UN comando, nunca me atraparán.']],
     ],
     map: MAPS[1],
-    levels: ['counts', 'find'],
+    levels: ['counts', 'find', 'search'],
     sages: [
       { spr: 'nine', name: ['Farmer Nine', 'Granjero Nueve'], say: [
         ['Took you long enough. Out here we count everything, even our steps.', 'Cuánto tardaste. Aquí contamos todo, hasta nuestros pasos.'],
@@ -335,6 +340,11 @@ const CHAPTERS: Chapter[] = [
         ['You can\'t see me unless you know what to look for. The lake is the same.', 'No puedes verme si no sabes qué buscar. El lago es igual.'],
         ['Those islands ( o ) are too far to walk or leap as words. But you can FIND them.', 'Esas islas ( o ) están demasiado lejos para caminar o saltar como palabras. Pero puedes ENCONTRARLAS.'],
       ] },
+      { spr: 'scribe', name: ['Librarian Slash', 'Bibliotecaria Barra'], say: [
+        ['f only looks along one line. My scrolls are hundreds of lines long, and I never read them top to bottom.', 'f solo mira a lo largo de una línea. Mis pergaminos tienen cientos de líneas, y nunca los leo de arriba abajo.'],
+        ['Type / and the words you want, then Enter. The cursor flies to them, however far down they are. n finds the next one.', 'Escribe / y las palabras que buscas, luego Enter. El cursor vuela hasta ellas, por lejos que estén. n encuentra la siguiente.'],
+        ['The Haystack Gnat hid letters all over its scrolls. Search, don\'t walk!', 'El Mosquito del Pajar escondió letras por todos sus pergaminos. ¡Busca, no camines!'],
+      ] },
     ],
     npcs: [
       { spr: 'shepherd', name: ['Shepherd', 'Pastor'], say: [
@@ -344,9 +354,10 @@ const CHAPTERS: Chapter[] = [
       { spr: 'girl', name: ['Girl', 'Niña'], say: [
         ['The boar near the barn charges back and forth. Dash past in one go and it can\'t react!', 'El jabalí del granero va y viene. ¡Pasa de un solo salto y no podrá reaccionar!'],
       ] },
-      { spr: 'ferry', name: ['Ferryman', 'Barquero'], say: [
+      { spr: 'ferry', name: ['Ferryman', 'Barquero'], act: 'marks', say: [
         ['My boat sank in the curse. Islands everywhere and nothing to row with.', 'Mi barca se hundió con la maldición. Islas por todas partes y nada con qué remar.'],
         ['Remember: ; repeats your last find. Island to island to island.', 'Recuerda: ; repite tu última búsqueda. De isla en isla en isla.'],
+        ['But my anchor survived! Drop it with m and a letter: ma. Wherever you wander, \'a pulls you right back. Take it!', '¡Pero mi ancla sobrevivió! Suéltala con m y una letra: ma. Vayas donde vayas, \'a te devuelve ahí. ¡Llévatela!'],
       ] },
     ],
     lore: [
@@ -432,7 +443,7 @@ const CHAPTERS: Chapter[] = [
       ['hero', '', ['Rubble and water fill every hall. I can\'t walk across... but the pillars come in pairs. If I leap from one to its partner, I\'m through.', 'Escombros y agua llenan cada sala. No puedo cruzar caminando... pero los pilares van en pareja. Si salto de uno a su pareja, paso.']],
     ],
     map: MAPS[4],
-    levels: ['inside', 'around'],
+    levels: ['inside', 'around', 'visual'],
     sages: [
       { spr: 'witch', name: ['Witch Inna', 'Bruja Inna'], say: [
         ['Words, quotes, parentheses... everything is an object, little cursor. Strike from the inside.', 'Palabras, comillas, paréntesis... todo es un objeto, pequeño cursor. Ataca desde dentro.'],
@@ -441,6 +452,11 @@ const CHAPTERS: Chapter[] = [
       { spr: 'ayla', name: ['Archivist Ayla', 'Archivista Ayla'], say: [
         ['Inside is only half of it. Around means the thing AND its wrapping: the word and its space, the brackets and all.', 'Dentro es solo la mitad. Alrededor es la cosa Y su envoltorio: la palabra y su espacio, los corchetes y todo.'],
         ['And here is a secret of the ruins: on any bracket, % takes you straight to its partner.', 'Y un secreto de las ruinas: sobre cualquier corchete, % te lleva directo a su pareja.'],
+      ] },
+      { spr: 'changeling', name: ['Lumen the Lamplighter', 'Lumen la Farolera'], say: [
+        ['Why strike one word at a time? Press v and light up everything you mean to hit, then strike it all at once.', '¿Por qué golpear palabra por palabra? Pulsa v e ilumina todo lo que quieras golpear, y golpéalo todo de una vez.'],
+        ['Move and the light follows you: w, e, $, even f. V lights whole lines. d puts out what is lit, c rewrites it, ~ makes it shout.', 'Muévete y la luz te sigue: w, e, $, hasta f. V ilumina líneas enteras. d borra lo iluminado, c lo reescribe, ~ lo hace gritar.'],
+        ['The Gloom Moth below eats light and scatters junk in the dark. Light it up!', 'La Polilla Sombría de abajo come luz y esparce basura en la oscuridad. ¡Ilumínala!'],
       ] },
     ],
     npcs: [
@@ -463,7 +479,7 @@ const CHAPTERS: Chapter[] = [
       ['hero', '', ['Islands, a long pier and crab rocks. The sea only lets me cross by leaping: islands with f, planks with w and b.', 'Islas, un muelle largo y rocas de cangrejos. El mar solo me deja cruzar saltando: islas con f, tablones con w y b.']],
     ],
     map: MAPS[5],
-    levels: ['replace', 'yank', 'dot'],
+    levels: ['replace', 'yank', 'dot', 'macro'],
     sages: [
       { spr: 'captain', name: ['Captain Tilde', 'Capitán Tilde'], say: [
         ['SHOUTING or whispering, I decide! And I fix a letter without ever entering insert mode.', '¡GRITAR o susurrar, yo decido! Y arreglo una letra sin entrar nunca en modo insertar.'],
@@ -475,6 +491,10 @@ const CHAPTERS: Chapter[] = [
       ] },
       { spr: 'monk', name: ['Monk Dot', 'Monje Punto'], say: [
         ['The wise one repeats... the wise one repeats... the wise one presses dot.', 'El sabio repite... el sabio repite... el sabio pulsa punto.'],
+      ] },
+      { spr: 'parrot', name: ['Parrot Polly', 'Lorita Polly'], say: [
+        ['SQUAWK! Dot repeats one change. Polly repeats EVERYTHING! Say it once with qa, stop with q, and @a says it again!', '¡CRUAC! El punto repite un cambio. ¡Polly lo repite TODO! Dilo una vez con qa, para con q, ¡y @a lo vuelve a decir!'],
+        ['The Tape Serpent guards the way out. It rewinds every line you fix. Record once, play many!', 'La Serpiente Cinta guarda la salida. Rebobina cada línea que arreglas. ¡Graba una vez, reproduce muchas!'],
       ] },
     ],
     npcs: [
@@ -585,14 +605,14 @@ const VILLAGE_MAPS: string[][] = [
   ],
   [
     '##############################',
-    '#~~~~~~~~~~~~~~~~~~~~~~~~~~~~#',
-    '#~~ Y  ~~~~~  H  ~~~~~  Y  ~~#',
-    '#  &     &    F    &       & #',
-    '#  ......................... #',
-    '#@ .  Y   $        $   Y   .>#',
-    '#  .........................~#',
-    '#  ~~~  &   ~~~~~~   ~~~   ~~#',
-    '#H  Y   H   Y    H   Y   H  Y#',
+    '#H   n    H    n    H ~~~~~~ #',
+    '#  &   &   .   &    . ~~~~~~ #',
+    '#  .......0.......... ~~~~~~ #',
+    '#  .& n   .    (    . ~~~~~~ #',
+    '#@ .      .  &      ..ssssss>#',
+    '#  .  ,,,,,    &    . ~~~~~~ #',
+    '#  . $    .     &     ~~)$~~ #',
+    '#H .........n........ ~~~~~~H#',
     '##############################',
   ],
   [
@@ -651,12 +671,18 @@ const VILLAGES: Chapter[] = [
     { spr: 'scribe', name: ['Pair Seller', 'Vendedora de Parejas'], say: [['Brackets! Two for the price of one, because one alone is a syntax error.', '¡Corchetes! Dos por el precio de uno, porque uno solo es un error de sintaxis.']] },
     { spr: 'kid', name: ['Ruin Kid', 'Niña de las Ruinas'], say: [['I did daw on my homework and the whole word vanished. Teacher was NOT impressed.', 'Hice daw en mis deberes y la palabra desapareció entera. La maestra NO quedó impresionada.']] },
   ]),
-  party(['Tide Festival', 'Fiesta de la Marea'], { kind: 'grass', ramp: ['#c2a36b', '#dcc28a', '#f0dfae', '#fff3cf'], water: ['#1d4f6b', '#2a6f97', '#4f9cc4', '#a6dcef'] }, 'oak', VILLAGE_MAPS[5], [
-    ['', '', ['The Clicker Clones are gone and the waves keep their letters again. The coast throws a beach festival!', 'Los Clones de Clicker se fueron y las olas vuelven a guardar sus letras. ¡La costa celebra una fiesta en la playa!']], NEXT,
+  { ...party(['Runewick', 'Runarroyo'], { kind: 'grass', ramp: ['#c2a36b', '#dcc28a', '#f0dfae', '#fff3cf'], water: ['#1d4f6b', '#2a6f97', '#4f9cc4', '#a6dcef'] }, 'oak', VILLAGE_MAPS[5], [
+    ['', '', ['Past the Shapeshifter Coast lies Runewick, a town written instead of built. Here the map is not read-only: it listens to your spells.', 'Pasada la Costa Cambiaformas está Runarroyo, un pueblo escrito en vez de construido. Aquí el mapa no es de solo lectura: escucha tus hechizos.']],
+    ['hero', '', ['The gate is sealed until I grant three wishes. Mayor Quill by the path will know more. :quest lists the wishes.', 'La puerta está sellada hasta que cumpla tres deseos. El alcalde Quill, junto al camino, sabrá más. :quest muestra los deseos.']],
   ], [
-    { spr: 'fisher', name: ['Fisher Mo', 'Pescador Mo'], say: [['I caught a fish, yanked it, and pasted it twice. Now I have three fish. Don\'t tell the sea.', 'Pesqué un pez, lo copié y lo pegué dos veces. Ahora tengo tres. No se lo digas al mar.']] },
-    { spr: 'sailor', name: ['Deckhand Tess', 'Grumete Tess'], say: [['Watch: r fixes one letter, . fixes the next. The tide does it all day now.', 'Mira: r arregla una letra, . arregla la siguiente. La marea lo hace todo el día ahora.']] },
-  ]),
+    { spr: 'wizard', name: ['Mayor Quill', 'Alcalde Quill'], say: [
+      ['Welcome to Runewick! Every tile here is a letter, and letters can be rewritten.', '¡Bienvenido a Runarroyo! Cada casilla es una letra, y las letras se reescriben.'],
+      ['Our fountain went dry. Stand in it and type r~ to fill it with water. If you slip, u rewinds the town.', 'Nuestra fuente se secó. Párate en ella y escribe r~ para llenarla de agua. Si te equivocas, u rebobina el pueblo.'],
+    ] },
+    { spr: 'kid', name: ['Pip', 'Pip'], say: [['The river stones are a lowercase s. Lowercase things sleep! Flip the whole town\'s case with ~ and they wake up as a bridge.', 'Las piedras del río son una s minúscula. ¡Lo minúsculo duerme! Cambia las mayúsculas de todo el pueblo con ~ y despiertan como puente.']] },
+    { spr: 'farmer', name: ['Gardener Ivy', 'Jardinera Ivy'], say: [['Five empty beds, five commas. Stand on one and type r* to plant. Then it\'s just l and . down the row.', 'Cinco bancales vacíos, cinco comas. Párate en uno y escribe r* para plantar. Luego solo l y . por toda la fila.']] },
+    { spr: 'sailor', name: ['Deckhand Tess', 'Grumete Tess'], say: [['A chest washed up on the island. See the ( on the plaza? Stand on it and press %: you\'ll pop out of its partner.', 'Un cofre llegó a la isla. ¿Ves el ( en la plaza? Párate encima y pulsa %: saldrás por su pareja.']] },
+  ]), charms: true },
   party(['Victory Parade', 'Desfile de la Victoria'], { kind: 'tiles', ramp: ['#5a3a7a', '#7a52a0', '#a07ac8', '#d2b0f0'] }, 'bush', VILLAGE_MAPS[6], [
     ['', '', ['Dr. Clicker is gone! All of Textoria comes out for the biggest parade the 8-bit kingdom has ever seen.', '¡El Dr. Clicker ya no está! Toda Textoria sale al desfile más grande que el reino de 8 bits ha visto jamás.']],
     ['hero', '', ['A party just for me? Time to wear my best hat.', '¿Una fiesta solo para mí? Hora de ponerme mi mejor sombrero.']],
@@ -687,6 +713,7 @@ const MONSTERS: Record<SpellId, Monster> = {
   edges: { spr: 'snailBoss', name: ['Margin Snail', 'Caracol Margen'], taunt: ['Slooow... I hide my treasures at the ends of lines...', 'Leeento... escondo mis tesoros al final de las líneas...'] },
   counts: { spr: 'boarBoss', name: ['Tally Boar', 'Jabalí Contador'], taunt: ['GRUNT. One step, two steps, ten steps. You\'ll be exhausted before you reach me!', 'GRUÑ. Un paso, dos pasos, diez pasos. ¡Estarás agotado antes de alcanzarme!'] },
   find: { spr: 'serpentBoss', name: ['Seeker Serpent', 'Serpiente Buscadora'], taunt: ['Sssss... find the missing letterssss if you can...', 'Sssss... encuentra las letras perdidassss si puedessss...'] },
+  search: { spr: 'gnatBoss', name: ['Haystack Gnat', 'Mosquito del Pajar'], taunt: ['Bzzzz! I hid your letters like needles in a haystack. Hundreds of lines! Walk them all, little cursor!', '¡Bzzzz! Escondí tus letras como agujas en un pajar. ¡Cientos de líneas! ¡Camínalas todas, cursorcito!'] },
   x: { spr: 'toadBoss', name: ['Typo Toad', 'Sapo Errata'], taunt: ['Ribbbit! I put extra letters everywheree!', '¡Croooac! ¡Pongo letras de más por todass partes!'] },
   insert: { spr: 'goblinBoss', name: ['Gap Goblin', 'Duende Hueco'], taunt: ['Hehehe! I stole letters from your sentences!', '¡Jejeje! ¡Robé letras de tus frases!'] },
   lines: { spr: 'lizardBoss', name: ['Line Lizard', 'Lagarto Lineal'], taunt: ['Semicolons? Comments? I ate them all!', '¿Puntos y coma? ¿Comentarios? ¡Me los comí todos!'] },
@@ -695,8 +722,10 @@ const MONSTERS: Record<SpellId, Monster> = {
   change: { spr: 'crabBoss', name: ['Mimic Crab', 'Cangrejo Mímico'], taunt: ['Click clack! I swapped your words for cats and dogs!', '¡Clic clac! ¡Cambié tus palabras por gatos y perros!'] },
   around: { spr: 'mummy', name: ['Husk Mummy', 'Momia Envuelta'], taunt: ['Mmmmph! Wrapped in (layers) and [layers] and (more layers)... you\'ll never unwrap me!', '¡Mmmmf! Envuelto en (capas) y [capas] y (más capas)... ¡nunca me desenvolverás!'] },
   inside: { spr: 'ghostBoss', name: ['Bracket Ghost', 'Fantasma Corchete'], taunt: ['Boooo... I live inside the quotes and parentheses...', 'Buuuu... vivo dentro de las comillas y los paréntesis...'] },
+  visual: { spr: 'mothBoss', name: ['Gloom Moth', 'Polilla Sombría'], taunt: ['Fffft! I ate every light in the ruins. Junk words, junk lines, and you can only see one letter at a time!', '¡Ffffit! Me comí todas las luces de las ruinas. Palabras basura, líneas basura, ¡y tú solo ves una letra a la vez!'] },
   replace: { spr: 'wolfBoss', name: ['Caps Wolf', 'Lobo Mayúsculo'], taunt: ['AWOOO! i Mess Up yOuR cApItAlS!', '¡AUUU! ¡mE cOmO tUs MaYúScUlAs!'] },
   yank: { spr: 'catBoss', name: ['Copy Cat', 'Gato Copión'], taunt: ['Meow. Hip... hooray? You\'re missing a hip.', 'Miau. ¿Hip... hurra? Te falta un hip.'] },
+  macro: { spr: 'tapeBoss', name: ['Tape Serpent', 'Serpiente Cinta'], taunt: ['Rewind... rewind... rewind... Every line the same mess. You will never type them all!', 'Rebobina... rebobina... rebobina... Cada línea el mismo lío. ¡Nunca las escribirás todas!'] },
   dot: { spr: 'owlBoss', name: ['Echo Owl', 'Búho Eco'], taunt: ['Foo! foo! foo! foo! Can you change them all?', '¡Foo! ¡foo! ¡foo! ¡foo! ¿Puedes cambiarlos todos?'] },
   recap1: { spr: 'swarmBoss', name: ['Click Swarm', 'Enjambre de Clics'], taunt: ['Click click click! A thousand pointers, a thousand gaps. Can your leaps keep up?', '¡Clic clic clic! Mil punteros, mil huecos. ¿Tus saltos pueden seguir el ritmo?'] },
   recap2: { spr: 'smearBoss', name: ['Drag Smear', 'Mancha de Arrastre'], taunt: ['Sluuurp. I dragged every line through the mud. Typos, gaps, junk: all mine.', 'Sluuurp. Arrastré cada línea por el barro. Erratas, huecos, basura: todo mío.'] },
@@ -713,6 +742,13 @@ const ROAMERS: Record<string, Tx> = {
   pointer: ['Living Pointer', 'Puntero Viviente'],
 };
 
+// Dr. Clicker between his phases (game.ts makes rounds 1-2 motions, 3-4 edits, 5+ text objects); from phase 1 on he clicks your cursor away
+const BOSS_PHASES: Tx[] = [
+  ['Hmph. A lucky refactor. Now chase my pointers, if your little cursor can keep up!', 'Hmph. Una refactorización con suerte. ¡Ahora persigue mis punteros, si tu cursorcito puede!'],
+  ['ENOUGH! My mouse is awake. CLICK! Where did your cursor go? CLICK CLICK!', '¡BASTA! Mi ratón despertó. ¡CLIC! ¿Dónde quedó tu cursor? ¡CLIC CLIC!'],
+  ['DOUBLE-CLICK! TRIPLE-CLICK! I will scatter your cursor across every line of this tower!', '¡DOBLE CLIC! ¡TRIPLE CLIC! ¡Esparciré tu cursor por cada línea de esta torre!'],
+];
+
 const ENDING: Line[] = [
   ['clicker', '', ['DR. CLICKER shatters into a thousand pixels. His mouse pointer flickers... and fades. GAME OVER, doctor.', 'El DR. CLICKER estalla en mil píxeles. Su puntero parpadea... y se apaga. GAME OVER, doctor.']],
   ['', '', ['Across Textoria, hands return to the home row. The words heal. The swamp clears. The fields can be counted again.', 'Por toda Textoria, las manos vuelven a la fila guía. Las palabras sanan. El pantano se aclara. Los campos pueden contarse de nuevo.']],
@@ -720,4 +756,4 @@ const ENDING: Line[] = [
   ['', '', ['THE END. Replay any battle with :train to earn ★★★ on every one. Then try the Vimmer level.', 'FIN. Repite cualquier batalla con :train y consigue ★★★ en todas. Luego prueba el nivel Vimmer.']],
 ];
 
-export { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING };
+export { CHAPTERS, VILLAGES, ITEMS, MONSTERS, ROAMERS, ENDING, BOSS_PHASES };
