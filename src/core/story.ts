@@ -10,6 +10,7 @@
 //              M / W  roaming monster patrolling horizontally / vertically
 //              K  roaming monster carrying a key (drops it when beaten)   h  house holding a key (blocked)
 //              villages only:  F fountain  Y balloons  (blocked)
+//              charm towns only (see World.cast): , flower bed  0 dry fountain  s/S river stone asleep/awake  n/N lamp
 // Sprite names (spr, wall, roamer) come from sprites.ts.
 import type { SpellId } from './engine.ts';
 import type { Ground } from './sprites.ts';
@@ -24,6 +25,7 @@ export interface Lore { spr: string; name: Tx; title: Tx; fact: Tx }
 export interface Chapter {
   name: Tx; ground: Ground; wall: string; roamer: string;
   intro: Line[]; map: string[]; levels: SpellId[]; sages: Person[]; npcs: Person[]; lore: Lore[];
+  charms?: boolean; // a charm town: the map is modifiable, r ~ . u rewrite it, three wishes unseal the gate
 }
 export interface Monster { spr: string; name: Tx; taunt: Tx }
 
@@ -603,14 +605,14 @@ const VILLAGE_MAPS: string[][] = [
   ],
   [
     '##############################',
-    '#~~~~~~~~~~~~~~~~~~~~~~~~~~~~#',
-    '#~~ Y  ~~~~~  H  ~~~~~  Y  ~~#',
-    '#  &     &    F    &       & #',
-    '#  ......................... #',
-    '#@ .  Y   $        $   Y   .>#',
-    '#  .........................~#',
-    '#  ~~~  &   ~~~~~~   ~~~   ~~#',
-    '#H  Y   H   Y    H   Y   H  Y#',
+    '#H   n    H    n    H ~~~~~~ #',
+    '#  &   &   .   &    . ~~~~~~ #',
+    '#  .......0.......... ~~~~~~ #',
+    '#  .& n   .    (    . ~~~~~~ #',
+    '#@ .      .  &      ..ssssss>#',
+    '#  .  ,,,,,    &    . ~~~~~~ #',
+    '#  . $    .     &     ~~)$~~ #',
+    '#H .........n........ ~~~~~~H#',
     '##############################',
   ],
   [
@@ -669,12 +671,18 @@ const VILLAGES: Chapter[] = [
     { spr: 'scribe', name: ['Pair Seller', 'Vendedora de Parejas'], say: [['Brackets! Two for the price of one, because one alone is a syntax error.', '¡Corchetes! Dos por el precio de uno, porque uno solo es un error de sintaxis.']] },
     { spr: 'kid', name: ['Ruin Kid', 'Niña de las Ruinas'], say: [['I did daw on my homework and the whole word vanished. Teacher was NOT impressed.', 'Hice daw en mis deberes y la palabra desapareció entera. La maestra NO quedó impresionada.']] },
   ]),
-  party(['Tide Festival', 'Fiesta de la Marea'], { kind: 'grass', ramp: ['#c2a36b', '#dcc28a', '#f0dfae', '#fff3cf'], water: ['#1d4f6b', '#2a6f97', '#4f9cc4', '#a6dcef'] }, 'oak', VILLAGE_MAPS[5], [
-    ['', '', ['The Clicker Clones are gone and the waves keep their letters again. The coast throws a beach festival!', 'Los Clones de Clicker se fueron y las olas vuelven a guardar sus letras. ¡La costa celebra una fiesta en la playa!']], NEXT,
+  { ...party(['Runewick', 'Runarroyo'], { kind: 'grass', ramp: ['#c2a36b', '#dcc28a', '#f0dfae', '#fff3cf'], water: ['#1d4f6b', '#2a6f97', '#4f9cc4', '#a6dcef'] }, 'oak', VILLAGE_MAPS[5], [
+    ['', '', ['Past the Shapeshifter Coast lies Runewick, a town written instead of built. Here the map is not read-only: it listens to your spells.', 'Pasada la Costa Cambiaformas está Runarroyo, un pueblo escrito en vez de construido. Aquí el mapa no es de solo lectura: escucha tus hechizos.']],
+    ['hero', '', ['The gate is sealed until I grant three wishes. Mayor Quill by the path will know more. :quest lists the wishes.', 'La puerta está sellada hasta que cumpla tres deseos. El alcalde Quill, junto al camino, sabrá más. :quest muestra los deseos.']],
   ], [
-    { spr: 'fisher', name: ['Fisher Mo', 'Pescador Mo'], say: [['I caught a fish, yanked it, and pasted it twice. Now I have three fish. Don\'t tell the sea.', 'Pesqué un pez, lo copié y lo pegué dos veces. Ahora tengo tres. No se lo digas al mar.']] },
-    { spr: 'sailor', name: ['Deckhand Tess', 'Grumete Tess'], say: [['Watch: r fixes one letter, . fixes the next. The tide does it all day now.', 'Mira: r arregla una letra, . arregla la siguiente. La marea lo hace todo el día ahora.']] },
-  ]),
+    { spr: 'wizard', name: ['Mayor Quill', 'Alcalde Quill'], say: [
+      ['Welcome to Runewick! Every tile here is a letter, and letters can be rewritten.', '¡Bienvenido a Runarroyo! Cada casilla es una letra, y las letras se reescriben.'],
+      ['Our fountain went dry. Stand in it and type r~ to fill it with water. If you slip, u rewinds the town.', 'Nuestra fuente se secó. Párate en ella y escribe r~ para llenarla de agua. Si te equivocas, u rebobina el pueblo.'],
+    ] },
+    { spr: 'kid', name: ['Pip', 'Pip'], say: [['The river stones are a lowercase s. Lowercase things sleep! Flip the whole town\'s case with ~ and they wake up as a bridge.', 'Las piedras del río son una s minúscula. ¡Lo minúsculo duerme! Cambia las mayúsculas de todo el pueblo con ~ y despiertan como puente.']] },
+    { spr: 'farmer', name: ['Gardener Ivy', 'Jardinera Ivy'], say: [['Five empty beds, five commas. Stand on one and type r* to plant. Then it\'s just l and . down the row.', 'Cinco bancales vacíos, cinco comas. Párate en uno y escribe r* para plantar. Luego solo l y . por toda la fila.']] },
+    { spr: 'sailor', name: ['Deckhand Tess', 'Grumete Tess'], say: [['A chest washed up on the island. See the ( on the plaza? Stand on it and press %: you\'ll pop out of its partner.', 'Un cofre llegó a la isla. ¿Ves el ( en la plaza? Párate encima y pulsa %: saldrás por su pareja.']] },
+  ]), charms: true },
   party(['Victory Parade', 'Desfile de la Victoria'], { kind: 'tiles', ramp: ['#5a3a7a', '#7a52a0', '#a07ac8', '#d2b0f0'] }, 'bush', VILLAGE_MAPS[6], [
     ['', '', ['Dr. Clicker is gone! All of Textoria comes out for the biggest parade the 8-bit kingdom has ever seen.', '¡El Dr. Clicker ya no está! Toda Textoria sale al desfile más grande que el reino de 8 bits ha visto jamás.']],
     ['hero', '', ['A party just for me? Time to wear my best hat.', '¿Una fiesta solo para mí? Hora de ponerme mi mejor sombrero.']],

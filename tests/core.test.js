@@ -267,7 +267,8 @@ import { VILLAGES, ITEMS } from '../src/core/story.ts';
 import { outfit } from '../src/core/sprites.ts';
 assert.equal(VILLAGES.length, CHAPTERS.length);
 VILLAGES.forEach((v, i) => {
-  const m = v.map, w = new World(v), hjkl = new Set(['hjkl']);
+  // a charm town is walked at night (~ raises the s stones) and % links its bracket pair
+  const m = v.map, w = new World(v.charms ? { ...v, map: m.map(r => r.replaceAll('s', 'S')) } : v), hjkl = new Set(['hjkl']);
   m.forEach((row, r) => assert.equal(row.length, m[0].length, `${v.name} row ${r} width`));
   assert.equal(m.join('').split('&').length - 1, v.npcs.length, `${v.name} npc count`);
   assert(!/[A-EMW]/.test(m.join('')) && !v.levels.length && !w.roamers.length, `${v.name} has monsters`);
@@ -275,14 +276,39 @@ VILLAGES.forEach((v, i) => {
   const seen = new Set([w.r + ',' + w.c]), q = [[w.r, w.c]], near = new Set();
   while (q.length) {
     const [r, c] = q.pop();
+    const pair = v.charms && { '(': ')', ')': '(' }[w.at(r, c)], p = pair && w.find(pair);
+    if (p && !seen.has(p.r + ',' + p.c)) { seen.add(p.r + ',' + p.c); q.push([p.r, p.c]); }
     for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
       near.add(r + dr + ',' + (c + dc));
       if (w.walkable(r + dr, c + dc) && !seen.has(r + dr + ',' + (c + dc))) { seen.add(r + dr + ',' + (c + dc)); q.push([r + dr, c + dc]); }
     }
   }
   m.forEach((row, r) => [...row].forEach((t, c) => { if ('&$>'.includes(t)) assert(near.has(r + ',' + c), `${v.name}: ${t} at ${r},${c} unreachable`); }));
-  [v.wall, ...v.npcs.map(p => p.spr), 'fountain', 'balloons'].forEach(n => assert(NAMES.includes(n), `sprite ${n} missing`));
+  [v.wall, ...v.npcs.map(p => p.spr), 'fountain', 'balloons', 'fountainDry', 'bed', 'flowers', 'lamp', 'lampLit'].forEach(n => assert(NAMES.includes(n), `sprite ${n} missing`));
 });
+// Runewick: r rewrites the tile underfoot, . repeats it, ~ raises the bridge, u rewinds, the wishes unseal the gate
+{
+  const town = VILLAGES.find(v => v.charms), w = new World(town), all = new Set(['hjkl', 'replace', 'dot', 'around', 'counts']);
+  const keys = s => [...s].forEach(k => w.key(k, all)), at = (r, c) => w.at(r, c);
+  const go = (r, c) => w.place(r, c);
+  assert.equal(w.key('r', new Set(['hjkl'])).locked, 'replace', 'r needs the replace spell');
+  go(w.beds[0].r, w.beds[0].c); keys('r*l.l.l.l.');
+  assert(w.wishes()[1], 'r* then l. plants every bed');
+  keys('u'); assert.equal(at(w.beds[4].r, w.beds[4].c), ',', 'u unplants the last bed');
+  keys('.'); assert(w.wishes()[1], '. replants it');
+  go(w.founts[0].r, w.founts[0].c); keys('r*');
+  assert.equal(at(w.founts[0].r, w.founts[0].c), '0', 'the fountain only takes water');
+  keys('r~'); assert(w.wishes()[0], 'r~ fills the fountain');
+  const gate = w.find('>');
+  assert(!w.walkable(gate.r, gate.c), 'gate sealed before the chests');
+  keys('~'); assert(w.night && w.walkable(gate.r, gate.c - 1), '~ raises the river stones');
+  w.chests.forEach(p => { go(p.r, p.c - 1); keys('l'); });
+  assert(w.granted() && w.walkable(gate.r, gate.c), 'three wishes open the gate');
+  go(gate.r, gate.c - 1); assert(w.key('l', all).exit, 'walk out the gate');
+  const isle = new World(town); isle.place(isle.find('(').r, isle.find('(').c);
+  isle.key('%', all); assert.equal(isle.at(isle.r, isle.c), ')', '% leaps to the island');
+  assert.equal(new World(VILLAGES[0]).key('r', all).locked, 'battle', 'other villages stay read-only');
+}
 for (const id in ITEMS) assert(NAMES.includes(id), `costume sprite ${id} missing`);
 assert(outfit(['partyhat', 'flamesword', 'shell']).startsWith('data:image/svg+xml'));
 console.log(`ok: ${VILLAGES.length} villages, ${Object.keys(ITEMS).length} costumes`);
