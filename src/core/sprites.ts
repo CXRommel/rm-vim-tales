@@ -426,4 +426,4 @@ function groundTiles(g: Ground): Record<string, string> {
 const TEMPLATES = new Set(Object.values(CAST).map(c => c[0]));
 const NAMES = [...Object.keys(ART).filter(n => !TEMPLATES.has(n)), ...Object.keys(CAST), ...Object.keys(BOSS)];
 
-export { sprite, outfit, grid, pixels, groundTiles, PAL, NAMES };
+export { sprite, outfit, grid, pixels, groundTiles, noise, PAL, NAMES };

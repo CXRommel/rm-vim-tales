@@ -339,3 +339,20 @@ for (const [id, { lead, bass }] of Object.entries(TRACKS)) {
   for (const n of [...l, ...b]) assert(n === '-' || freq(n), `${id}: bad note ${n}`);
 }
 console.log(`ok: ${Object.keys(TRACKS).length} music loops`);
+
+// art generator: ramps run dark → light, chibis fill their grid in every facing, and the SVG covers every filled pixel once
+import { RAMPS } from '../src/core/art/palette.ts';
+import { chibi, W as CW, H as CH } from '../src/core/art/chibi.ts';
+import { cobbles } from '../src/core/art/props.ts';
+const luma = c => [1, 3, 5].reduce((s, i, k) => s + parseInt(c.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0);
+for (const [name, r] of Object.entries(RAMPS)) r.slice(1).forEach((c, i) => assert(luma(c) > luma(r[i]), `ramp ${name} is not dark → light`));
+for (const f of ['front', 'side', 'back']) {
+  const p = chibi({ hood: RAMPS.fox, coat: RAMPS.leather, scarf: RAMPS.teal, headgear: 'wizard', staff: 'orb' }, f);
+  assert.equal(p.w * p.h, CW * CH);
+  const filled = p.px.filter(Boolean).length, runs = [...p.svg().matchAll(/h(\d+)v1/g)].reduce((s, m) => s + +m[1], 0);
+  assert(filled > 300, `${f}: only ${filled} pixels`);
+  assert.equal(runs, filled, `${f}: SVG runs cover ${runs} pixels, canvas has ${filled}`);
+}
+const tile = cobbles(3);
+for (let y = 0; y < 16; y++) assert(tile.get(0, y) && tile.get(15, y), 'cobbles fill the whole tile');
+console.log(`ok: art generator (${Object.keys(RAMPS).length} ramps)`);
